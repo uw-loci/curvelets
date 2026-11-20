@@ -334,7 +334,7 @@ class RngUtility3D(RngUtility):
             chord_length / straightness,
             float(n_segments) * float(segment_length),
         )
-        if n_segments == 1 or (straightness >= 0.9999 and min_angle_change <= 0.0):
+        if n_segments == 1 or straightness >= 0.9999:
             line = np.linspace(start_arr, end_arr, n_segments + 1)
             return [Vector(*point) for point in line]
 
