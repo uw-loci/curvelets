@@ -226,9 +226,14 @@ class PiecewiseLinear(Distribution):
         if not self.distribution:
             raise ValueError("Piecewise linear distribution is empty.")
 
+        if len(self.distribution) == 1:
+            return float(self.distribution[0][0])
+
         # Compute total area under the piecewise linear curve (integral)
         integral = sum(0.5 * (p1[1] + p2[1]) * (p2[0] - p1[0])
                        for p1, p2 in zip(self.distribution, self.distribution[1:]))
+        if integral <= 1e-12:
+            raise ValueError("Piecewise linear distribution has zero total probability mass.")
 
         # Normalize the distribution
         normalized = [[p[0], p[1] / integral] for p in self.distribution]
@@ -241,30 +246,40 @@ class PiecewiseLinear(Distribution):
             cdf += 0.5 * (p1[1] + p2[1]) * (p2[0] - p1[0])
             i += 1
 
-        cdf_remain = rand - cdf_prev
+        cdf_remain = max(0.0, rand - cdf_prev)
 
         if i == 0:
-            return normalized[0][0]
+            return float(normalized[0][0])
         if i == len(normalized):
-            return normalized[-1][0]
+            return float(normalized[-1][0])
 
         # Solve for the sample x value
         p1, p2 = normalized[i - 1], normalized[i]
-        x1, y1, x2, y2 = p1[0], p1[1], p2[0], p2[1]
+        x1, y1, x2, y2 = float(p1[0]), float(p1[1]), float(p2[0]), float(p2[1])
 
-        m = (y2 - y1) / (x2 - x1)  # Slope
+        dx = x2 - x1
+        if abs(dx) <= 1e-12:
+            return x1
+
+        m = (y2 - y1) / dx  # Slope
         a = 0.5 * m
+        if abs(a) < 1e-12:
+            if abs(y1) < 1e-12:
+                return x1
+            return float(np.clip(x1 + cdf_remain / y1, x1, x2))
+
         b = y1 - m * x1
         c = 0.5 * m * x1 ** 2 - y1 * x1 - cdf_remain
 
-        discriminant = b ** 2 - 4 * a * c
-        if discriminant < 0:
-            raise ArithmeticError("Sampling failure (no real quadratic roots)")
+        discriminant = max(0.0, b ** 2 - 4 * a * c)
+        sqrt_disc = float(np.sqrt(discriminant))
 
         # Compute the valid root within the segment bounds
-        root0 = (-b + np.sqrt(discriminant)) / (2 * a)
-        root1 = (-b - np.sqrt(discriminant)) / (2 * a)
-        return root0 if x1 <= root0 <= x2 else root1
+        root0 = (-b + sqrt_disc) / (2 * a)
+        root1 = (-b - sqrt_disc) / (2 * a)
+        if x1 - 1e-9 <= root0 <= x2 + 1e-9:
+            return float(np.clip(root0, x1, x2))
+        return float(np.clip(root1, x1, x2))
 
     def set_names(self):
         """Sets parameter names (not used in this class)."""
