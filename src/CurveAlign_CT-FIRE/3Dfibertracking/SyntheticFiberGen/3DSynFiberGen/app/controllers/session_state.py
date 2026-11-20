@@ -73,6 +73,10 @@ class SessionStateMixin:
             self.show_error("Wait for realism enhancement to finish before switching modes.")
             return
         self._suspend_redraw = True
+        try:
+            self.parse_params()
+        except Exception:
+            pass
         self.store_mode_runtime_state()
 
         self.is_3d_mode = not self.is_3d_mode

@@ -534,7 +534,7 @@ class FiberImage3D(FiberImage):
         )
 
     def render_fiber_volume_3d(self, abort_check=None):
-        if abort_check is None and self._cached_fiber_volume_3d is not None and not self.render_dirty:
+        if self._cached_fiber_volume_3d is not None and not self.render_dirty:
             return self._cached_fiber_volume_3d.copy()
         shape = (
             self.params.imageDepth.get_value(),
@@ -542,13 +542,12 @@ class FiberImage3D(FiberImage):
             self.params.imageWidth.get_value()
         )
         output = self.render_fibers_to_volume(self.fibers, shape, abort_check=abort_check)
-        if abort_check is None:
-            self._cached_fiber_volume_3d = output.copy()
-            self.render_dirty = False
+        self._cached_fiber_volume_3d = output.copy()
+        self.render_dirty = False
         return output
 
     def render_centerline_volume_3d(self, abort_check=None):
-        if abort_check is None and self._cached_centerline_volume_3d is not None and not self.centerline_render_dirty:
+        if self._cached_centerline_volume_3d is not None and not self.centerline_render_dirty:
             return self._cached_centerline_volume_3d.copy()
         shape = (
             self.params.imageDepth.get_value(),
@@ -565,9 +564,8 @@ class FiberImage3D(FiberImage):
             abort_check=abort_check,
         ).astype(np.float32)
         output = (output > 127).astype(np.uint8) * 255
-        if abort_check is None:
-            self._cached_centerline_volume_3d = output.copy()
-            self.centerline_render_dirty = False
+        self._cached_centerline_volume_3d = output.copy()
+        self.centerline_render_dirty = False
         return output
 
     def render_base_volume_3d(self, abort_check=None):

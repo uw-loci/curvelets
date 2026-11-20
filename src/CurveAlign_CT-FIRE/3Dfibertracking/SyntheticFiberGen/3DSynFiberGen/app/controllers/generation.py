@@ -13,7 +13,7 @@ class GenerationWorkflowMixin:
                 return
             self.parse_params()
 
-            if not self.use_joints_checkbox.isChecked():
+            if not self.is_3d_mode and not self.use_joints_checkbox.isChecked():
                 self.joint_points_field.clear()
 
             self.abort_requested = False
@@ -64,9 +64,8 @@ class GenerationWorkflowMixin:
             self.update_image_counter()
             self.refresh_ui_state()
 
-            if not self.use_joints_checkbox.isChecked():
-                if not self.is_3d_mode:
-                    fiber_image.ensure_joints()
+            if not self.is_3d_mode and not self.use_joints_checkbox.isChecked():
+                fiber_image.ensure_joints()
                 self.joint_points_field.setText(str(len(fiber_image.joint_points)))
 
         elif message:

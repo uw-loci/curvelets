@@ -114,9 +114,9 @@ class OverlayMixin:
                 source_depth = float(fiber_image.params.imageDepth.get_value())
                 source_height = float(fiber_image.params.imageHeight.get_value())
                 source_width = float(fiber_image.params.imageWidth.get_value())
-                scale_z = (display_depth - 1.0) / max(source_depth - 1.0, 1.0) if source_depth > 1 else 1.0
-                scale_y = (display_height - 1.0) / max(source_height - 1.0, 1.0) if source_height > 1 else 1.0
-                scale_x = (display_width - 1.0) / max(source_width - 1.0, 1.0) if source_width > 1 else 1.0
+                scale_z = display_depth / max(source_depth, 1.0)
+                scale_y = display_height / max(source_height, 1.0)
+                scale_x = display_width / max(source_width, 1.0)
                 max_z = max(display_depth - 1.0, 0.0)
                 max_y = max(display_height - 1.0, 0.0)
                 max_x = max(display_width - 1.0, 0.0)
@@ -168,8 +168,42 @@ class OverlayMixin:
         except Exception:
             min_scale = 1.0
             min_dim = 128.0
-        dimension_factor = min(1.0, max(0.5, min_dim / 96.0))
-        return max(0.5, min(1.0, min_scale) * dimension_factor)
+        dimension_factor = min(1.5, max(0.75, min_dim / 96.0))
+        return max(1.5, min(2.0, min_scale * 1.5) * dimension_factor)
+
+    @staticmethod
+    def get_joint_points_3d(fiber_image, display_shape=None):
+        joints = getattr(fiber_image, "joint_points", []) or []
+        if not joints:
+            return np.zeros((0, 3), dtype=float)
+        scale_z = scale_y = scale_x = 1.0
+        max_z = max_y = max_x = None
+        if display_shape is not None:
+            try:
+                display_depth, display_height, display_width = [float(v) for v in display_shape[:3]]
+                source_depth = float(fiber_image.params.imageDepth.get_value())
+                source_height = float(fiber_image.params.imageHeight.get_value())
+                source_width = float(fiber_image.params.imageWidth.get_value())
+                scale_z = display_depth / max(source_depth, 1.0)
+                scale_y = display_height / max(source_height, 1.0)
+                scale_x = display_width / max(source_width, 1.0)
+                max_z = max(display_depth - 1.0, 0.0)
+                max_y = max(display_height - 1.0, 0.0)
+                max_x = max(display_width - 1.0, 0.0)
+            except Exception:
+                scale_z = scale_y = scale_x = 1.0
+                max_z = max_y = max_x = None
+        coords = []
+        for pt in joints:
+            z = float(getattr(pt, "z", 0.0)) * scale_z
+            y = float(getattr(pt, "y", 0.0)) * scale_y
+            x = float(getattr(pt, "x", 0.0)) * scale_x
+            if max_z is not None:
+                z = min(max(z, 0.0), max_z)
+                y = min(max(y, 0.0), max_y)
+                x = min(max(x, 0.0), max_x)
+            coords.append([z, y, x])
+        return np.asarray(coords, dtype=float)
 
     @staticmethod
     def get_viewer_image_shape(viewer, layer_name='3D Image'):

@@ -190,6 +190,17 @@ class MainWindow(SessionStateMixin, GenerationWorkflowMixin, ParameterWorkflowMi
         self.sample_check.stateChanged.connect(self.on_optional_effect_changed)
         self.scale_check.stateChanged.connect(self.on_optional_effect_changed)
         self.scale_field.editingFinished.connect(self.redraw_image)
+        self.blur_field.editingFinished.connect(self.redraw_image)
+        self.blur_radius_field.editingFinished.connect(self.redraw_image)
+        self.distance_field.editingFinished.connect(self.redraw_image)
+        self.distance_falloff_field.editingFinished.connect(self.redraw_image)
+        self.noise_field.editingFinished.connect(self.redraw_image)
+        self.noise_mean_field.editingFinished.connect(self.redraw_image)
+        self.noise_std_field.editingFinished.connect(self.redraw_image)
+        self.saltpepper_field.editingFinished.connect(self.redraw_image)
+        self.cap_field.editingFinished.connect(self.redraw_image)
+        self.normalize_field.editingFinished.connect(self.redraw_image)
+        self.sample_field.editingFinished.connect(self.redraw_image)
         self.normalize_check.stateChanged.connect(self.on_optional_effect_changed)
         self.cap_check.stateChanged.connect(self.on_optional_effect_changed)
         self.distance_check.stateChanged.connect(self.on_optional_effect_changed)
@@ -200,10 +211,9 @@ class MainWindow(SessionStateMixin, GenerationWorkflowMixin, ParameterWorkflowMi
         self.preview_target_combo.currentIndexChanged.connect(self.refresh_preview_export_summary)
         self.export_detail_combo.currentIndexChanged.connect(self.refresh_preview_export_summary)
         self.export_session_checkbox.stateChanged.connect(self.refresh_preview_export_summary)
-        self.preview_3d_view_combo.currentIndexChanged.connect(self.redraw_image)
-        self.preview_3d_view_combo.currentIndexChanged.connect(self.refresh_centerline_overlay)
+        self.preview_3d_view_combo.currentIndexChanged.connect(self.on_3d_view_mode_changed)
         self.open_napari_button.clicked.connect(self.open_current_preview_in_napari)
-        self.show_joints_checkbox.stateChanged.connect(self.redraw_image)
+        self.show_joints_checkbox.stateChanged.connect(self.refresh_joints_overlay)
         self.show_centerline_checkbox.stateChanged.connect(self.refresh_centerline_overlay)
         self.show_centerline_checkbox.stateChanged.connect(self._update_soft_iou_if_active)
         self.show_ctfire_overlay_checkbox.stateChanged.connect(self.redraw_image)
@@ -233,6 +243,17 @@ class MainWindow(SessionStateMixin, GenerationWorkflowMixin, ParameterWorkflowMi
                 self.redraw_image()
             else:
                 self.update_3d_centerline_layer()
+        else:
+            self.redraw_image()
+
+    def refresh_joints_overlay(self):
+        if getattr(self, '_suspend_redraw', False) or self.collection is None:
+            return
+        if self.is_3d_mode:
+            if '3D Image' not in self.viewer.layers:
+                self.redraw_image()
+            else:
+                self.update_3d_joints_layer()
         else:
             self.redraw_image()
 
@@ -505,7 +526,7 @@ class MainWindow(SessionStateMixin, GenerationWorkflowMixin, ParameterWorkflowMi
         self.branching_probability_label.setVisible(self.is_3d_mode)
         self.branching_probability_field.setVisible(self.is_3d_mode)
 
-        self.show_joints_checkbox.setVisible(not self.is_3d_mode)
+        self.show_joints_checkbox.setVisible(True)
         self.show_centerline_checkbox.setVisible(True)
         self.show_ctfire_overlay_checkbox.setVisible(not self.is_3d_mode)
         self.centerline_color_widget.setVisible(self.show_centerline_checkbox.isChecked())

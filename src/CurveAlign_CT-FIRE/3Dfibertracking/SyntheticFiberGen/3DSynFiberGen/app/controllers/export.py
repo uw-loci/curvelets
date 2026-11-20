@@ -191,6 +191,21 @@ class ExportWorkflowMixin:
                 render_image.raw_topology_links = deepcopy(getattr(source_image, "raw_topology_links", []))
                 render_image.raw_joint_points = deepcopy(getattr(source_image, "raw_joint_points", []))
                 render_image.joints_dirty = False
+                # Reuse cached 3D raster volumes when geometry & mask width haven't changed
+                if getattr(source_image, "_cached_fiber_volume_3d", None) is not None and not getattr(source_image, "render_dirty", True):
+                    render_image._cached_fiber_volume_3d = source_image._cached_fiber_volume_3d
+                    render_image.render_dirty = False
+                same_mask_width = (
+                    FiberImage.get_mask_line_width(render_params)
+                    == FiberImage.get_mask_line_width(source_image.params)
+                )
+                if (
+                    same_mask_width
+                    and getattr(source_image, "_cached_centerline_volume_3d", None) is not None
+                    and not getattr(source_image, "centerline_render_dirty", True)
+                ):
+                    render_image._cached_centerline_volume_3d = source_image._cached_centerline_volume_3d
+                    render_image.centerline_render_dirty = False
             else:
                 render_image.joint_points = deepcopy(getattr(source_image, "joint_points", []))
                 render_image.joints_dirty = getattr(source_image, "joints_dirty", False)
@@ -352,11 +367,20 @@ class ExportWorkflowMixin:
         elif preview_target == "centerline_mask":
             if self.is_3d_mode:
                 final_output = render_image.render_centerline_volume_3d()
+                source_image = self.collection.get(index)
+                if self._smoothing_signature(render_image.params) == self._smoothing_signature(source_image.params):
+                    if FiberImage.get_mask_line_width(render_image.params) == FiberImage.get_mask_line_width(source_image.params):
+                        source_image._cached_centerline_volume_3d = render_image._cached_centerline_volume_3d
+                        source_image.centerline_render_dirty = False
             else:
                 final_output = render_image.render_centerline_label_2d()
         else:
             if self.is_3d_mode:
                 base_output = render_image.render_fiber_volume_3d()
+                source_image = self.collection.get(index)
+                if self._smoothing_signature(render_image.params) == self._smoothing_signature(source_image.params):
+                    source_image._cached_fiber_volume_3d = render_image._cached_fiber_volume_3d
+                    source_image.render_dirty = False
                 final_output = FiberImage3D.apply_postprocessing_3d(base_output, render_image.params)
             else:
                 base_output = render_image.render_fiber_image_2d()

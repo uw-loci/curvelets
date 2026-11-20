@@ -118,12 +118,14 @@ class NapariPreviewMixin:
                 edge_color=napari_color,
                 edge_width=edge_width,
                 opacity=1.0,
+                blending='additive',
             )
         else:
             centerline_layer.data = centerline_paths
             centerline_layer.edge_color = napari_color
             centerline_layer.edge_width = edge_width
             centerline_layer.opacity = 1.0
+            centerline_layer.blending = 'additive'
             centerline_layer.visible = True
 
     def update_3d_centerline_layer(self, fiber_image=None):
@@ -140,6 +142,85 @@ class NapariPreviewMixin:
             ),
         )
         self.restore_viewer_camera_state(camera_state)
+
+    def update_3d_joints_layer_for_viewer(self, viewer, fiber_image=None, visible=True, display_shape=None):
+        if viewer is None:
+            return
+        layer_name = 'Joint Points'
+        joints_layer = viewer.layers[layer_name] if layer_name in viewer.layers else None
+        if not visible:
+            if joints_layer is not None:
+                joints_layer.visible = False
+            return
+        if fiber_image is None:
+            if self.collection is None or self.collection.size() == 0:
+                return
+            fiber_image = self.collection.get(self.display_index)
+        if not isinstance(fiber_image, FiberImage3D):
+            if joints_layer is not None:
+                joints_layer.visible = False
+            return
+        if display_shape is None:
+            display_shape = self.get_viewer_image_shape(viewer)
+        pts = self.get_joint_points_3d(fiber_image, display_shape=display_shape)
+        if pts.shape[0] == 0:
+            if joints_layer is not None:
+                joints_layer.visible = False
+            return
+        point_size = max(4.0, min(8.0, float(min(display_shape)) / 40.0)) if display_shape else 6.0
+        if joints_layer is None:
+            point_kwargs = dict(
+                data=pts,
+                name=layer_name,
+                size=point_size,
+                face_color='red',
+                opacity=0.95,
+            )
+            try:
+                viewer.add_points(**point_kwargs, border_color='yellow')
+            except TypeError:
+                viewer.add_points(**point_kwargs, edge_color='yellow')
+        else:
+            joints_layer.data = pts
+            joints_layer.size = point_size
+            joints_layer.visible = True
+
+    def update_3d_joints_layer(self, fiber_image=None):
+        if not hasattr(self, 'viewer') or self.viewer is None:
+            return
+        camera_state = self.get_viewer_camera_state()
+        self.update_3d_joints_layer_for_viewer(
+            self.viewer,
+            fiber_image=fiber_image,
+            visible=bool(self.show_joints_checkbox.isChecked()),
+        )
+        self.restore_viewer_camera_state(camera_state)
+
+    def on_3d_view_mode_changed(self, *_args):
+        if getattr(self, '_suspend_redraw', False) or not self.is_3d_mode:
+            return
+        self.refresh_preview_export_summary()
+        if not hasattr(self, 'viewer') or self.viewer is None or '3D Image' not in self.viewer.layers:
+            if self.collection is not None and self.collection.size() > 0:
+                self.redraw_image()
+            return
+        layer = self.viewer.layers['3D Image']
+        selected_view_mode = self.get_3d_view_mode()
+        rendering_mode = {
+            "projection": "mip",
+            "attenuated": "attenuated_mip",
+            "isosurface": "iso",
+        }.get(selected_view_mode, "mip")
+        try:
+            camera_state = self.get_viewer_camera_state()
+            layer.rendering = rendering_mode
+            if rendering_mode == "iso":
+                data = np.asarray(layer.data)
+                nonzero = data[data > 0]
+                layer.iso_threshold = float(np.percentile(nonzero, 35)) if nonzero.size else 1.0
+            self.restore_viewer_camera_state(camera_state)
+        except Exception:
+            self.redraw_image()
 
     def populate_2d_viewer(self, viewer, image, fiber_image=None, include_overlay=False, include_joints=False, reset_view=True):
         if viewer is None:
@@ -184,7 +265,7 @@ class NapariPreviewMixin:
         if reset_view:
             viewer.reset_view()
 
-    def populate_3d_viewer(self, viewer, image, fiber_image=None, include_overlay=False, reset_view=True, view_mode=None):
+    def populate_3d_viewer(self, viewer, image, fiber_image=None, include_overlay=False, include_joints=False, reset_view=True, view_mode=None):
         if viewer is None:
             return
 
@@ -198,9 +279,18 @@ class NapariPreviewMixin:
             except Exception:
                 image_data = None
 
-        if image_data is None or image_data.ndim != 3 or (image_data.ndim == 3 and image_data.shape[-1] in (3, 4) and image_data.shape[0] > 4 and image_data.shape[1] > 4):
+        is_2d_rgb = (
+            image_data is not None
+            and image_data.ndim == 3
+            and image_data.shape[-1] in (3, 4)
+            and image_data.shape[0] > 4
+            and image_data.shape[1] > 4
+        )
+        if image_data is None or image_data.ndim != 3 or is_2d_rgb:
             if self.collection is not None and self.collection.size() > 0:
                 image_data = self.collection.get_image(self.display_index)
+            elif is_2d_rgb:
+                image_data = np.mean(image_data[..., :3], axis=-1).astype(np.uint8)[np.newaxis, ...]
             elif image_data is None:
                 return
         if image_data is None:
@@ -208,10 +298,11 @@ class NapariPreviewMixin:
         if image_data.ndim == 2:
             image_data = image_data[np.newaxis, ...]
 
-        if fiber_image is None and self.collection is not None:
+        if fiber_image is None and self.collection is not None and self.collection.size() > 0:
             fiber_image = self.collection.get(self.display_index)
 
         selected_view_mode = view_mode or self.get_3d_view_mode()
+        is_binary_preview = self.get_active_preview_target() == "centerline_mask"
         image_kwargs = {
             'name': '3D Image',
             'colormap': 'gray',
@@ -224,7 +315,7 @@ class NapariPreviewMixin:
             "isosurface": "iso",
         }.get(selected_view_mode, "mip")
         image_kwargs['rendering'] = rendering_mode
-        image_kwargs['interpolation3d'] = 'nearest'
+        image_kwargs['interpolation3d'] = 'nearest' if is_binary_preview else 'linear'
         if rendering_mode == "iso":
             nonzero = image_data[image_data > 0]
             image_kwargs['iso_threshold'] = float(np.percentile(nonzero, 35)) if nonzero.size else 1.0
@@ -247,6 +338,12 @@ class NapariPreviewMixin:
                 viewer,
                 fiber_image=fiber_image,
                 visible=include_overlay,
+                display_shape=image_data.shape,
+            )
+            self.update_3d_joints_layer_for_viewer(
+                viewer,
+                fiber_image=fiber_image,
+                visible=include_joints,
                 display_shape=image_data.shape,
             )
         if reset_view:
@@ -272,6 +369,7 @@ class NapariPreviewMixin:
                     self.show_centerline_checkbox.isChecked()
                     and preview_target != "centerline_mask"
                 ),
+                include_joints=self.show_joints_checkbox.isChecked(),
                 reset_view=True,
                 view_mode=self.get_3d_view_mode(),
             )
@@ -348,6 +446,11 @@ class NapariPreviewMixin:
         )
 
     def display_image_3d(self, image, fiber_image=None):
+        prev_shape = self.get_viewer_image_shape(getattr(self, 'viewer', None))
+        prev_camera = self.get_viewer_camera_state() if prev_shape is not None else None
+        new_shape = tuple(int(v) for v in image.shape[:3]) if hasattr(image, "shape") and len(image.shape) >= 3 else None
+        preserve_camera = prev_shape is not None and new_shape == prev_shape and prev_camera is not None
+
         self.show_3d_viewer()
         self.populate_3d_viewer(
             self.viewer,
@@ -357,5 +460,8 @@ class NapariPreviewMixin:
                 self.show_centerline_checkbox.isChecked()
                 and self.get_active_preview_target() != "centerline_mask"
             ),
-            reset_view=True,
+            include_joints=self.show_joints_checkbox.isChecked(),
+            reset_view=not preserve_camera,
         )
+        if preserve_camera:
+            self.restore_viewer_camera_state(prev_camera)

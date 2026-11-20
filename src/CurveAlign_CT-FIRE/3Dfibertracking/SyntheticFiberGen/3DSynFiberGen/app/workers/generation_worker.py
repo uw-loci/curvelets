@@ -23,6 +23,14 @@ class GenerationWorker(QThread):
             if self.is_3d_mode:
                 collection = ImageCollection3D(self.params)
                 collection.generate_images_3d(abort_check=self.abort_requested_check)
+                # Pre-render the first 3D volume inside the worker thread so the Qt UI thread
+                # does not stall after generation finishes (and abort remains responsive).
+                if not self.abort_requested_check() and collection.size() > 0:
+                    first_sample = collection.get(0)
+                    if first_sample.should_generate_fiber_image(first_sample.params):
+                        first_sample.render_fiber_volume_3d(abort_check=self.abort_requested_check)
+                    elif first_sample.should_generate_centerline_label(first_sample.params):
+                        first_sample.render_centerline_volume_3d(abort_check=self.abort_requested_check)
             else:
                 collection = ImageCollection(self.params)
                 collection.generate_images(abort_check=self.abort_requested_check)
