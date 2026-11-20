@@ -10,7 +10,11 @@ from core.abort import _raise_if_aborted
 from core.distributions import distribution_from_dict
 from core.params import Optional, Param
 from core.rng import RngUtility
-from generation.batch_parallel import generate_parallel_batch, should_use_parallel_batch
+from generation.batch_parallel import (
+    _derive_sample_seed,
+    generate_parallel_batch,
+    should_use_parallel_batch,
+)
 from generation.sample_2d import FiberImage
 from generation.sample_3d import FiberImage3D
 
@@ -212,9 +216,7 @@ class ImageCollection:
             return
 
         total_start = time.perf_counter()
-        if self.params.seed.use:
-            RngUtility.rng.seed(self.params.seed.value)
-            np.random.seed(self.params.seed.value)
+        base_seed = int(self.params.seed.value) if self.params.seed.use else None
 
         self.image_stack.clear()
         stage_totals = {
@@ -224,6 +226,10 @@ class ImageCollection:
         }
         for i in range(total_images):
             _raise_if_aborted(abort_check)
+            sample_seed = _derive_sample_seed(base_seed, i)
+            if sample_seed is not None:
+                RngUtility.rng.seed(sample_seed)
+                np.random.seed(sample_seed)
             image = FiberImage(self.params)
             image.generate_fibers(abort_check=abort_check)
             stage_totals["generation_seconds"] += float(image.performance_timings.get("generate_fibers_2d_seconds", 0.0))
@@ -454,9 +460,7 @@ class ImageCollection3D(ImageCollection):
             return
 
         total_start = time.perf_counter()
-        if self.params.seed.use:
-            RngUtility.rng.seed(self.params.seed.value)
-            np.random.seed(self.params.seed.value)
+        base_seed = int(self.params.seed.value) if self.params.seed.use else None
 
         self.image_stack.clear()
         stage_totals = {
@@ -465,6 +469,10 @@ class ImageCollection3D(ImageCollection):
         }
         for i in range(total_images):
             _raise_if_aborted(abort_check)
+            sample_seed = _derive_sample_seed(base_seed, i)
+            if sample_seed is not None:
+                RngUtility.rng.seed(sample_seed)
+                np.random.seed(sample_seed)
             image = FiberImage3D(self.params)
             image.generate_fibers_3d(abort_check=abort_check)
             stage_totals["generation_seconds"] += float(image.performance_timings.get("generate_fibers_3d_seconds", 0.0))

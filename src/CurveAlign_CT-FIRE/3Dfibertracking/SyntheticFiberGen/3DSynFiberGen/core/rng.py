@@ -1,10 +1,12 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 import random
 
 import numpy as np
+from scipy.special import dawsn
 
 from core.abort import _raise_if_aborted
 from core.geometry import Circle, Vector
@@ -184,23 +186,81 @@ class RngUtility3D(RngUtility):
         return output
 
     @staticmethod
+    def _watson_nematic_order(kappa: float) -> float:
+        """Expected 3D nematic order S = 0.5*(3*<cos^2(theta)> - 1) for Dimroth-Watson(kappa >= 0)."""
+        if kappa <= 1e-8:
+            return (2.0 / 15.0) * kappa
+        root_k = math.sqrt(kappa)
+        dawson_val = float(dawsn(root_k))
+        if dawson_val <= 1e-15:
+            return 1.0 - 1.5 / kappa
+        cos2_mean = (root_k / dawson_val - 1.0) / (2.0 * kappa)
+        return float(np.clip(0.5 * (3.0 * cos2_mean - 1.0), 0.0, 1.0))
+
+    @staticmethod
+    @lru_cache(maxsize=256)
+    def _kappa_for_nematic_order(target_s_rounded: float) -> float:
+        """Invert S(kappa) = target_s for kappa >= 0 via bracketed bisection."""
+        target_s = float(np.clip(target_s_rounded, 0.0, 1.0))
+        if target_s <= 1e-6:
+            return 0.0
+        if target_s >= 1.0 - 1e-6:
+            return float("inf")
+
+        low = 0.0
+        high = max(1.0, 1.5 / max(1.0 - target_s, 1e-6))
+        while RngUtility3D._watson_nematic_order(high) < target_s and high < 1e7:
+            high *= 2.0
+        for _ in range(48):
+            mid = 0.5 * (low + high)
+            if RngUtility3D._watson_nematic_order(mid) < target_s:
+                low = mid
+            else:
+                high = mid
+        return 0.5 * (low + high)
+
+    @staticmethod
     def sample_oriented_direction(mean_direction, alignment):
+        """Sample a 3D axial unit vector from a Dimroth-Watson distribution calibrated
+        so that the expected 3D nematic order parameter S = 0.5*(3*<cos^2(theta)> - 1)
+        matches ``alignment`` in [0, 1].
+        """
         if mean_direction.is_zero():
             return RngUtility3D.random_vector_3d()
 
         alignment = float(np.clip(alignment, 0.0, 1.0))
+        if alignment <= 1e-6:
+            return RngUtility3D.random_vector_3d()
+
         mean_array = mean_direction.normalize().to_array()
-        # Fiber orientation is axial, not directional, so sample both signs.
-        if RngUtility.rng.random() < 0.5:
-            mean_array = -mean_array
-        random_array = RngUtility3D.random_vector_3d().to_array()
-        mean_weight = 0.25 + 3.75 * alignment
-        random_weight = max(0.05, 1.0 - alignment)
-        blended = mean_weight * mean_array + random_weight * random_array
-        norm = np.linalg.norm(blended)
-        if norm <= 1e-8:
-            return Vector(*mean_array)
-        return Vector(*(blended / norm))
+        sign = -1.0 if np.random.uniform() < 0.5 else 1.0
+        if alignment >= 1.0 - 1e-6:
+            return Vector(*(sign * mean_array))
+
+        kappa = RngUtility3D._kappa_for_nematic_order(round(alignment, 5))
+        # Exact rejection sampling for |u| in [0, 1] with pdf proportional to exp(kappa * u^2).
+        # Let w = 1 - u in [0, 1]; proposal TruncExp(kappa) has density proportional to exp(-kappa * w),
+        # and acceptance ratio is exp(-kappa * w * (1 - w)) <= 1 for all w in [0, 1].
+        one_minus_exp = -math.expm1(-kappa)
+        while True:
+            q = float(np.random.uniform())
+            w = -math.log1p(-q * one_minus_exp) / kappa
+            if float(np.random.uniform()) <= math.exp(-kappa * w * (1.0 - w)):
+                u = 1.0 - w
+                break
+
+        cos_theta = sign * float(np.clip(u, 0.0, 1.0))
+        sin_theta = math.sqrt(max(0.0, 1.0 - cos_theta * cos_theta))
+        phi = float(np.random.uniform(0.0, 2.0 * math.pi))
+        basis_u, basis_v = RngUtility3D.orthonormal_basis(Vector(*mean_array))
+        vec = (
+            cos_theta * mean_array
+            + sin_theta * (math.cos(phi) * basis_u.to_array() + math.sin(phi) * basis_v.to_array())
+        )
+        norm = float(np.linalg.norm(vec))
+        if norm <= 1e-12:
+            return Vector(*(sign * mean_array))
+        return Vector(*(vec / norm))
 
     @staticmethod
     def generate_endpoint_constrained_curve_3d(

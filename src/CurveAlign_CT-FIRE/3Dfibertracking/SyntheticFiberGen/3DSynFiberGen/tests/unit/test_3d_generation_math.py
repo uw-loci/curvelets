@@ -51,6 +51,58 @@ class GenerationMath3DTest(unittest.TestCase):
         single.swap_smooth_3d(5)
         self.assertEqual(len(single.points), 1)
 
+    def test_3d_alignment_calibrated_to_nematic_order_parameter(self):
+        import numpy as np
+        from core.geometry import Vector
+        from core.rng import RngUtility3D
+
+        np.random.seed(2026)
+        mean_dir = Vector(-1.0, 2.0, -0.5).normalize()
+        mean_arr = mean_dir.to_array()
+
+        for target_s in (0.0, 0.25, 0.5, 0.75, 1.0):
+            dirs = np.array([
+                RngUtility3D.sample_oriented_direction(mean_dir, target_s).to_array()
+                for _ in range(4000)
+            ])
+            cos_theta = dirs @ mean_arr
+            realized_s = float(0.5 * (3.0 * np.mean(cos_theta ** 2) - 1.0))
+            tol = 0.01 if target_s in (0.0, 1.0) else 0.035
+            self.assertAlmostEqual(realized_s, target_s, delta=tol)
+
+    def test_3d_single_and_parallel_batch_first_sample_seed_match(self):
+        from fileio.params_io import DEFAULT_3D_PATH, load_params_3d_file
+        from generation.collections import ImageCollection3D
+
+        p1 = load_params_3d_file(str(DEFAULT_3D_PATH))
+        p1.imageWidth.value = 64
+        p1.imageHeight.value = 64
+        p1.imageDepth.value = 64
+        p1.nFibers.value = 5
+        p1.nImages.value = 1
+        p1.seed.use = True
+        p1.seed.value = 77
+        c1 = ImageCollection3D(p1)
+        c1.generate_images_3d()
+
+        p2 = load_params_3d_file(str(DEFAULT_3D_PATH))
+        p2.imageWidth.value = 64
+        p2.imageHeight.value = 64
+        p2.imageDepth.value = 64
+        p2.nFibers.value = 5
+        p2.nImages.value = 2
+        p2.seed.use = True
+        p2.seed.value = 77
+        c2 = ImageCollection3D(p2)
+        c2.generate_images_3d()
+
+        pts1 = [(p.x, p.y, p.z) for p in c1.get(0).fibers[0].points]
+        pts2 = [(p.x, p.y, p.z) for p in c2.get(0).fibers[0].points]
+        self.assertEqual(len(pts1), len(pts2))
+        for a, b in zip(pts1, pts2):
+            for ca, cb in zip(a, b):
+                self.assertAlmostEqual(ca, cb, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()
