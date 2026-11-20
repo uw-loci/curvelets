@@ -7,17 +7,7 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 
 ## Active / Unfinished Tasks
 
-### [3DSynFiberGen] Fix 3D Fiber Generation, Rendering, Postprocessing, Export & UI Issues
-- **Status**: `in-progress` (Phases 1–5 complete; starting Phase 6)
-- **Branch**: `3Dfiber_validation`
-- **Scope**: `src/CurveAlign_CT-FIRE/3Dfibertracking/SyntheticFiberGen/3DSynFiberGen/`
-- **Confirmed Design Decisions**:
-  1. `alignment3D` calibration: map `[0, 1]` directly to 3D nematic order parameter $S = \frac{1}{2}(3\langle\cos^2\theta\rangle - 1)$.
-  2. 3D branching (`branchingProbability`): generative branching during fiber generation.
-  3. 3D Match Real Data tab: gate/disable 2D-only CT-FIRE controls in 3D mode (like Stage 2 cGAN) and guard 3D viewer against 2D/RGB inputs.
-  4. 3D blur convention (`blurRadius`): standardize to `sigma = value` (matching current 2D).
-- **Remaining Phases**: Phase 6 (Tasks 6.1–6.2), Phase 7 (full regression sweep).
-- **Exact Next Step**: Phase 6 — Task 6.1 (gate 2D-only Match Real Data controls in 3D mode and guard 3D viewer).
+*(None currently active — all 7 phases of the `3DSynFiberGen` 3D remediation plan are complete.)*
 
 ---
 
@@ -33,6 +23,20 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 > - **Verification**: <tests/commands run and outcome>
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
+
+### 2026-11-20 — `9d80c7a` 3dsynfibergen(ui): cache 3D volumes, pre-render in worker, preserve camera, add 3D joints layer
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 6 (F4, G1–G8) — 3D rasterization blocked the Qt UI thread and bypassed cache when `abort_check` was passed, switching 3D view modes triggered double redraws and reset the camera, 3D overlays used wrong scaling (`(display-1)/(source-1)`) and thin lines without additive blending, 3D joints had no visualization layer, 3D mode cleared `joint_points_field`, mode toggling discarded unsaved edits, and post-processing numeric fields did not trigger redraws.
+- **Summary**: Enabled 3D volume caching even with `abort_check` in `generation/sample_3d.py`; pre-rendered sample 0's active 3D volume inside `app/workers/generation_worker.py`; reused and persisted 3D raster caches in `app/controllers/export.py`; guarded `joint_points_field` in `app/controllers/generation.py`; persisted unsaved edits via `parse_params()` before mode switch in `app/controllers/session_state.py`; wired `on_3d_view_mode_changed`, `refresh_joints_overlay`, and post-processing `editingFinished` redraws in `app/main_window.py`; updated 3D centerline/joint overlay scaling (`display_dim/source_dim`) and added `get_joint_points_3d()` in `app/preview/overlays.py`; added in-place 3D rendering mode switch, camera preservation across same-shape redraws, `'linear'`/`'nearest'` interpolation split, `'additive'` centerline blending, and Napari 0.4/0.5-compatible `'Joint Points'` layer in `app/preview/napari_bridge.py`; added `tests/unit/test_3d_ui_overlays.py`.
+- **Verification**: Full suite `python -m unittest discover -s tests -p "test_*.py" -v` — 43 tests run, 40 passed, 3 skipped (missing `PyQt6`/`napari`), 0 failures.
+- **Follow-up**: None (all 7 phases complete).
+
+### 2026-11-20 — `6ddbcfd` 3dsynfibergen(ui): gate 2D-only Match Real Data controls in 3D mode and guard 3D viewer
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 6 (A2) — 2D-only CT-FIRE extraction, soft-IOU, Input Image, and CT-FIRE Overlay remained active in 3D mode, calling 2D renderers on `FiberImage3D` and sending 2D RGB arrays to `populate_3d_viewer`.
+- **Summary**: Gated 2D-only preview targets and Match Real Data controls cleanly in 3D mode in `app/main_window.py` and `app/controllers/extraction.py` (showing clear 2D-only status), hid `show_ctfire_overlay_checkbox` in 3D, and guarded `populate_3d_viewer()` against 2D RGB arrays and `collection is None` in `app/preview/napari_bridge.py`.
+- **Verification**: `py_compile` + `python -m unittest tests/unit/test_signal_bindings.py -v` — passed.
+- **Follow-up**: Complete Task 6.2 (3D render caching, worker pre-rendering, Napari UX, and UI state persistence).
 
 ### 2026-11-20 — `1f32105` 3dsynfibergen(export): fix 3D nematic tensor alignment, anisotropic units, OME-TIFF spacing, and validation rendering
 - **Branch**: `3Dfiber_validation`
