@@ -278,7 +278,9 @@ class FiberImage3D(FiberImage):
 
     def __init__(self, params):
         super().__init__(params)
-        self.image = np.zeros((params.imageDepth.get_value(), params.imageHeight.get_value(), params.imageWidth.get_value()), dtype=np.uint8)
+        # Lazy volume allocation: avoid allocating 16-128+ MB of zeros until rendered
+        # (significantly reduces memory and multiprocessing IPC overhead).
+        self.image = None
         self.topology_links = []
         self.raw_topology_links = []
         self.raw_joint_points = []
@@ -741,11 +743,15 @@ class FiberImage3D(FiberImage):
         model = str(self.params.noiseModel.get_value()).lower()
         if model == "no noise":
             return
+        if self.image is None:
+            self.image = self.render_base_volume_3d()
         noise_params = deepcopy(self.params)
         noise_params.noise = noise_params.noiseMean
         self.image = self.add_noise_to_array(self.image.astype(np.float32), noise_params)
 
     def draw_scale_bar_3d(self):
+        if self.image is None:
+            self.image = self.render_base_volume_3d()
         self.image = draw_scale_bar_on_volume(self.image, self.params)
 
     @classmethod
@@ -790,10 +796,7 @@ class FiberImage3D(FiberImage):
         output = np.clip(output, 0, 255).astype(np.uint8)
 
         if not mask_mode and params.scale.use:
-            temp = FiberImage3D(params)
-            temp.image = output.copy()
-            temp.draw_scale_bar_3d()
-            output = temp.image
+            output = draw_scale_bar_on_volume(output, params)
 
         if params.downSample.use:
             step = max(1, int(round(1 / params.downSample.get_value())))
@@ -802,6 +805,8 @@ class FiberImage3D(FiberImage):
         return output
 
     def apply_effects_3d(self, abort_check=None):
+        if self.image is None:
+            self.image = self.render_base_volume_3d(abort_check=abort_check)
         self.image = self.apply_postprocessing_3d(self.image, self.params, abort_check=abort_check)
         self._cached_final_output_3d = np.array(self.image, copy=True)
         self.render_dirty = False

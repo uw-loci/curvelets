@@ -84,6 +84,24 @@ class Raster3DTest(unittest.TestCase):
         self.assertLessEqual(vox_count, 80)
         self.assertGreaterEqual(vox_count, 50)
 
+    def test_lazy_volume_allocation_and_3d_scale_bar(self):
+        from generation.sample_3d import FiberImage3D
+        from rendering.raster_3d import draw_scale_bar_on_volume
+
+        params = FiberImage3D.Params()
+        params.imageWidth.value = 128
+        params.imageHeight.value = 128
+        params.imageDepth.value = 64
+        sample = FiberImage3D(params)
+        self.assertIsNone(sample.image)
+
+        params.scale.use = True
+        params.scale.value = 5.0
+        vol = np.zeros((32, 128, 128), dtype=np.uint8)
+        with_bar = draw_scale_bar_on_volume(vol, params)
+        self.assertGreater(int((with_bar[-1] == 255).sum()), 10)
+        self.assertEqual(int(with_bar[0].sum()), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -238,19 +238,43 @@ def render_fibers_to_volume(
     return np.clip(volume, 0, 255).astype(np.uint8)
 
 
-def draw_scale_bar_on_volume(volume, params, microns=10.0):
-    if not params.scale.use:
+def draw_scale_bar_on_volume(volume, params, microns=None):
+    if not hasattr(params, "scale") or not params.scale.use:
         return volume
     pixels_per_micron = float(params.scale.get_value())
     if pixels_per_micron <= 0:
         return volume
     output = np.array(volume, copy=True)
-    length_px = max(1, int(round(microns * pixels_per_micron)))
-    z = max(0, output.shape[0] - 2)
-    y = max(1, output.shape[1] - 8)
-    x_start = 4
-    x_end = min(output.shape[2] - 1, x_start + length_px)
-    output[z, y:y + 2, x_start:x_end] = 255
+    if output.ndim != 3 or output.shape[0] == 0:
+        return output
+
+    z_dim, height, width = output.shape
+    from PIL import Image, ImageDraw
+    from rendering.raster_2d import compute_scale_bar_spec, format_scale_bar_label
+
+    spec = compute_scale_bar_spec(width, height, pixels_per_micron)
+    if microns is not None:
+        length_px = max(1, int(round(float(microns) * pixels_per_micron)))
+        spec["right"] = min(width - 1, spec["left"] + length_px)
+        spec["label"] = format_scale_bar_label(float(microns))
+    else:
+        spec["right"] = min(width - 1, spec["right"])
+
+    overlay = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(overlay)
+    bar_y = int(np.clip(spec["height"], 0, height - 1))
+    cap = max(1, int(spec["cap_size"]))
+    left_x = int(np.clip(spec["left"], 0, width - 1))
+    right_x = int(np.clip(spec["right"], left_x, width - 1))
+    draw.line((left_x, bar_y, right_x, bar_y), fill=255, width=max(1, min(2, height // 128)))
+    draw.line((left_x, min(height - 1, bar_y + cap), left_x, max(0, bar_y - cap)), fill=255)
+    draw.line((right_x, min(height - 1, bar_y + cap), right_x, max(0, bar_y - cap)), fill=255)
+    text_y = max(0, min(height - 10, int(spec["text_y"])))
+    draw.text((left_x, text_y), spec["label"], fill=255)
+
+    mask_2d = np.asarray(overlay, dtype=np.uint8) > 0
+    z_start = max(0, z_dim - 2)
+    output[z_start:z_dim, mask_2d] = 255
     return output
 
 
