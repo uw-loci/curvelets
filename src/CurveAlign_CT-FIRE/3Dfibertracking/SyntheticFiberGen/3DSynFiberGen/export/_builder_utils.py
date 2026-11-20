@@ -102,34 +102,36 @@ def _distance_transform_for_image(binary_mask: np.ndarray) -> np.ndarray:
 
 def _sample_annulus(image: np.ndarray, fiber_mask: np.ndarray, point_xyz: np.ndarray, near_radius: float, far_radius: float):
     if image.ndim == 2:
-        x0, y0 = point_xyz[:2]
+        x0, y0 = float(point_xyz[0]), float(point_xyz[1])
         min_x = max(0, int(np.floor(x0 - far_radius)))
         max_x = min(image.shape[1] - 1, int(np.ceil(x0 + far_radius)))
         min_y = max(0, int(np.floor(y0 - far_radius)))
         max_y = min(image.shape[0] - 1, int(np.ceil(y0 + far_radius)))
-        yy, xx = np.indices((max_y - min_y + 1, max_x - min_x + 1), dtype=float)
-        xx += min_x
-        yy += min_y
-        dist = np.sqrt((xx - x0) ** 2 + (yy - y0) ** 2)
-        annulus = (dist >= near_radius) & (dist <= far_radius)
+        if min_x > max_x or min_y > max_y:
+            return np.nan, np.nan
+        yy = np.arange(min_y, max_y + 1, dtype=float)[:, np.newaxis]
+        xx = np.arange(min_x, max_x + 1, dtype=float)[np.newaxis, :]
+        dist_sq = (xx - x0) ** 2 + (yy - y0) ** 2
+        annulus = (dist_sq >= near_radius ** 2) & (dist_sq <= far_radius ** 2)
         if fiber_mask is not None:
             local_mask = fiber_mask[min_y:max_y + 1, min_x:max_x + 1] > 0
             annulus &= ~local_mask
         values = image[min_y:max_y + 1, min_x:max_x + 1][annulus]
     else:
-        x0, y0, z0 = point_xyz
+        x0, y0, z0 = float(point_xyz[0]), float(point_xyz[1]), float(point_xyz[2])
         min_x = max(0, int(np.floor(x0 - far_radius)))
         max_x = min(image.shape[2] - 1, int(np.ceil(x0 + far_radius)))
         min_y = max(0, int(np.floor(y0 - far_radius)))
         max_y = min(image.shape[1] - 1, int(np.ceil(y0 + far_radius)))
         min_z = max(0, int(np.floor(z0 - far_radius)))
         max_z = min(image.shape[0] - 1, int(np.ceil(z0 + far_radius)))
-        zz, yy, xx = np.indices((max_z - min_z + 1, max_y - min_y + 1, max_x - min_x + 1), dtype=float)
-        xx += min_x
-        yy += min_y
-        zz += min_z
-        dist = np.sqrt((xx - x0) ** 2 + (yy - y0) ** 2 + (zz - z0) ** 2)
-        annulus = (dist >= near_radius) & (dist <= far_radius)
+        if min_x > max_x or min_y > max_y or min_z > max_z:
+            return np.nan, np.nan
+        zz = np.arange(min_z, max_z + 1, dtype=float)[:, np.newaxis, np.newaxis]
+        yy = np.arange(min_y, max_y + 1, dtype=float)[np.newaxis, :, np.newaxis]
+        xx = np.arange(min_x, max_x + 1, dtype=float)[np.newaxis, np.newaxis, :]
+        dist_sq = (xx - x0) ** 2 + (yy - y0) ** 2 + (zz - z0) ** 2
+        annulus = (dist_sq >= near_radius ** 2) & (dist_sq <= far_radius ** 2)
         if fiber_mask is not None:
             local_mask = fiber_mask[min_z:max_z + 1, min_y:max_y + 1, min_x:max_x + 1] > 0
             annulus &= ~local_mask
