@@ -24,7 +24,7 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
   2. 3D branching (`branchingProbability`): generative branching during fiber generation *(recommended)* vs improved post-hoc endpoint snapping.
   3. 3D Match Real Data tab: gate/disable 2D-only CT-FIRE controls in 3D *(recommended)*, and optionally allow loading 3D TIFF stacks as `"Input Image"`.
   4. Blur convention (`blur` vs `blurRadius`): standardize 3D to `sigma = value` (matching 2D) vs keep `sigma = value / 3.0`.
-- **Files Modified So Far**: none (only agent setup files `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `development-notes.md`, `.agents/`, `.claude/`).
+- **Files Modified So Far**: none yet (agent setup committed in `2fd2a35`).
 - **Exact Next Step**: Confirm the 4 design decisions with the user, then execute Phase 1 (one atomic commit per issue/task, logging each commit below).
 
 ---
@@ -42,4 +42,9 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
 
-*(No entries logged yet — record the next committed change here.)*
+### 2026-11-20 — `2fd2a35` chore(agents): add cross-agent instructions, dev notes log, and session hooks
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Establish repository-wide agent rules (`AGENTS.md`), mandatory `development-notes.md` logging, and lifecycle hooks so Antigravity, GitHub Copilot, Claude Code, and other agents follow atomic one-issue commits and seamlessly resume context in new chats.
+- **Summary**: Added root `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, subproject `3DSynFiberGen/AGENTS.md`, `development-notes.md` (seeded with the active 3D fiber generator audit/plan), cross-agent hook scripts (`.agents/scripts/session_context.py`, `.agents/scripts/check_dev_notes.py`), Antigravity hooks (`.agents/hooks.json`), and Claude Code hooks (`.claude/settings.json`).
+- **Verification**: Validated `.agents/hooks.json` and `.claude/settings.json` JSON structure and executed `session_context.py` and `check_dev_notes.py` for both `--format antigravity` and `--format claude` payloads; all checks passed.
+- **Follow-up**: Await user choices on the 4 open 3DSynFiberGen 3D design decisions before starting Phase 1 fixes.
