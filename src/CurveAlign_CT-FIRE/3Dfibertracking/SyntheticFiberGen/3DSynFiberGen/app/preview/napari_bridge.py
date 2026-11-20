@@ -198,8 +198,13 @@ class NapariPreviewMixin:
             except Exception:
                 image_data = None
 
-        if image_data is None or image_data.ndim != 3:
-            image_data = self.collection.get_image(self.display_index)
+        if image_data is None or image_data.ndim != 3 or (image_data.ndim == 3 and image_data.shape[-1] in (3, 4) and image_data.shape[0] > 4 and image_data.shape[1] > 4):
+            if self.collection is not None and self.collection.size() > 0:
+                image_data = self.collection.get_image(self.display_index)
+            elif image_data is None:
+                return
+        if image_data is None:
+            return
         if image_data.ndim == 2:
             image_data = image_data[np.newaxis, ...]
 

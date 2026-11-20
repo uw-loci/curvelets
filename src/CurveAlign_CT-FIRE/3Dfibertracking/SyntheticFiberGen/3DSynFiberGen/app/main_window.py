@@ -309,11 +309,11 @@ class MainWindow(SessionStateMixin, GenerationWorkflowMixin, ParameterWorkflowMi
             available.append("fiber_image")
         if self.generate_centerline_checkbox.isChecked():
             available.append("centerline_mask")
-        if self.get_cached_enhanced_output(self.display_index) is not None:
+        if not self.is_3d_mode and self.get_cached_enhanced_output(self.display_index) is not None:
             available.append("enhanced")
-        if getattr(self, "match_input_path", None) is not None:
+        if not self.is_3d_mode and getattr(self, "match_input_path", None) is not None:
             available.append("input_image")
-        if getattr(self, "extracted_sample", None) is not None:
+        if not self.is_3d_mode and getattr(self, "extracted_sample", None) is not None:
             available.append("ctfire_centerlines")
         if requested in available:
             return requested
@@ -338,15 +338,15 @@ class MainWindow(SessionStateMixin, GenerationWorkflowMixin, ParameterWorkflowMi
     def sync_preview_target_choices(self):
         fiber_enabled = self.generate_fiber_checkbox.isChecked()
         centerline_enabled = self.generate_centerline_checkbox.isChecked()
-        enhanced_enabled = self.get_cached_enhanced_output(self.display_index) is not None
-        input_enabled = getattr(self, "match_input_path", None) is not None
-        ctfire_enabled = getattr(self, "extracted_sample", None) is not None
+        enhanced_enabled = (not self.is_3d_mode) and self.get_cached_enhanced_output(self.display_index) is not None
+        input_enabled = (not self.is_3d_mode) and getattr(self, "match_input_path", None) is not None
+        ctfire_enabled = (not self.is_3d_mode) and getattr(self, "extracted_sample", None) is not None
         enabled_states = {
             0: fiber_enabled,
             1: centerline_enabled,
             2: enhanced_enabled,
-            3: input_enabled,       # Input Image
-            4: ctfire_enabled,      # CT-FIRE Centerlines
+            3: input_enabled,       # Input Image (2D only)
+            4: ctfire_enabled,      # CT-FIRE Overlay (2D only)
             5: False,               # Reference (Planned)
             6: False,               # Compare (Planned)
         }
@@ -366,10 +366,38 @@ class MainWindow(SessionStateMixin, GenerationWorkflowMixin, ParameterWorkflowMi
     def _update_run_extraction_button_state(self):
         if not hasattr(self, "run_extraction_button"):
             return
+        if self.is_3d_mode:
+            self.run_extraction_button.setEnabled(False)
+            if hasattr(self, "match_input_button"):
+                self.match_input_button.setEnabled(False)
+            if hasattr(self, "ctfire_params_button"):
+                self.ctfire_params_button.setEnabled(False)
+            if hasattr(self, "soft_iou_enabled_checkbox"):
+                self.soft_iou_enabled_checkbox.setEnabled(False)
+            if hasattr(self, "suggest_params_button"):
+                self.suggest_params_button.setEnabled(False)
+            if hasattr(self, "extraction_status_label"):
+                self.extraction_status_label.setText("2D only — 3D extraction (SOAX) is not yet implemented.")
+            return
+
+        if hasattr(self, "match_input_button"):
+            self.match_input_button.setEnabled(True)
+        extractor = self.extractor_combo.currentText()
+        is_ctfire = extractor == "CT-FIRE"
+        if hasattr(self, "ctfire_params_button"):
+            self.ctfire_params_button.setEnabled(is_ctfire)
         extractable = {"fiber_image", "enhanced", "input_image"}
         target_ok = self.get_active_preview_target() in extractable
-        extractor_ok = self.extractor_combo.currentText() == "CT-FIRE"
-        self.run_extraction_button.setEnabled(target_ok and extractor_ok)
+        self.run_extraction_button.setEnabled(target_ok and is_ctfire)
+        has_extracted = getattr(self, "extracted_sample", None) is not None
+        if hasattr(self, "suggest_params_button"):
+            self.suggest_params_button.setEnabled(has_extracted)
+        if hasattr(self, "soft_iou_enabled_checkbox"):
+            self.soft_iou_enabled_checkbox.setEnabled(
+                has_extracted and getattr(self, "_extraction_has_ground_truth", False)
+            )
+        if hasattr(self, "extraction_status_label") and "2D only" in self.extraction_status_label.text():
+            self.extraction_status_label.setText("Idle")
 
     def _on_extractor_changed(self, *_):
         extractor = self.extractor_combo.currentText()
@@ -479,7 +507,7 @@ class MainWindow(SessionStateMixin, GenerationWorkflowMixin, ParameterWorkflowMi
 
         self.show_joints_checkbox.setVisible(not self.is_3d_mode)
         self.show_centerline_checkbox.setVisible(True)
-        self.show_ctfire_overlay_checkbox.setVisible(True)
+        self.show_ctfire_overlay_checkbox.setVisible(not self.is_3d_mode)
         self.centerline_color_widget.setVisible(self.show_centerline_checkbox.isChecked())
         self.preview_3d_view_label.setVisible(self.is_3d_mode)
         self.preview_3d_view_combo.setVisible(self.is_3d_mode)

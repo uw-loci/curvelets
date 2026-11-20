@@ -20,6 +20,9 @@ class ExtractionWorkflowMixin:
     # ------------------------------------------------------------------
 
     def choose_input_pressed(self):
+        if getattr(self, "is_3d_mode", False):
+            self.show_error("Match Real Data extraction currently supports 2D images only.")
+            return
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Load input image",
@@ -50,6 +53,9 @@ class ExtractionWorkflowMixin:
     # ------------------------------------------------------------------
 
     def run_extraction_pressed(self):
+        if getattr(self, "is_3d_mode", False):
+            self.show_error("CT-FIRE extraction currently supports 2D mode only.")
+            return
         if hasattr(self, "suggest_params_button"):
             self.suggest_params_button.setEnabled(False)
         source_target = self.get_active_preview_target()
@@ -242,6 +248,9 @@ class ExtractionWorkflowMixin:
             self.display_params()
 
     def _compute_and_display_soft_iou(self):
+        if getattr(self, "is_3d_mode", False):
+            self.soft_iou_result_label.setText("Soft-IOU: 2D only")
+            return
         extracted = getattr(self, "extracted_sample", None)
         if extracted is None or extracted.images.centerline_mask is None:
             self.soft_iou_result_label.setText("Soft-IOU: n/a (no extraction)")
