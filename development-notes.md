@@ -8,7 +8,7 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 ## Active / Unfinished Tasks
 
 ### [3DSynFiberGen] Fix 3D Fiber Generation, Rendering, Postprocessing, Export & UI Issues
-- **Status**: `in-progress` (Phases 1–2 complete; starting Phase 3)
+- **Status**: `in-progress` (Phases 1–3 complete; starting Phase 4)
 - **Branch**: `3Dfiber_validation`
 - **Scope**: `src/CurveAlign_CT-FIRE/3Dfibertracking/SyntheticFiberGen/3DSynFiberGen/`
 - **Confirmed Design Decisions**:
@@ -16,8 +16,8 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
   2. 3D branching (`branchingProbability`): generative branching during fiber generation.
   3. 3D Match Real Data tab: gate/disable 2D-only CT-FIRE controls in 3D mode (like Stage 2 cGAN) and guard 3D viewer against 2D/RGB inputs.
   4. 3D blur convention (`blurRadius`): standardize to `sigma = value` (matching current 2D).
-- **Remaining Phases**: Phase 3 (Tasks 3.1–3.2), Phase 4, Phase 5, Phase 6, Phase 7.
-- **Exact Next Step**: Phase 3 — Task 3.1 (per-fiber rasterization eliminating vertex beading, monotonic width/DDA centerline, broadcasted chunked rendering).
+- **Remaining Phases**: Phase 4 (Tasks 4.1–4.2), Phase 5, Phase 6, Phase 7.
+- **Exact Next Step**: Phase 4 — Task 4.1 (PSF UI sync, intensity preservation, stats tracking, and Richards-Wolf Debye weights + separable fast integration).
 
 ---
 
@@ -33,6 +33,20 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 > - **Verification**: <tests/commands run and outcome>
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
+
+### 2026-11-20 — `6f62b2b` 3dsynfibergen(memory): make FiberImage3D.image lazy and upgrade 3D scale bar
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 3 (C3, F1) — `FiberImage3D.__init__` eagerly allocated `(D, H, W)` uint8 zero volumes (16–128 MB per instance, inflating IPC pickling), and the 3D scale bar was hardcoded to 10 um on 1 slice via a throwaway `FiberImage3D` instance.
+- **Summary**: Made `FiberImage3D.image = None` until rendered (guarding `add_noise_3d`, `draw_scale_bar_3d`, `apply_effects_3d`), removed throwaway `FiberImage3D` in `apply_postprocessing_3d`, upgraded `draw_scale_bar_on_volume` in `rendering/raster_3d.py` to reuse `compute_scale_bar_spec` with caps and label, and added tests in `tests/unit/test_3d_raster.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_raster.py tests/smoke/test_generate_3d.py -v` — 6/6 passed.
+- **Follow-up**: Phase 3 complete. Proceeding to Phase 4 (postprocessing & PSF).
+
+### 2026-11-20 — `2a75a9e` 3dsynfibergen(raster): eliminate single-fiber beading, fix width discontinuity, and remove np.indices overhead
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 3 (C1, C2, F2) — Single-fiber rendering doubled intensity at vertices (`[100, 200]`), width rendering shrank from 5 voxels to 1 voxel across `2.5 px`, 1-px centerlines were over-dilated, and `np.indices` allocated gigabytes on long segments.
+- **Summary**: Rewrote `rendering/raster_3d.py` with per-fiber Z-slabbed local `np.maximum` patches (zero intra-fiber beading, inter-fiber additive), continuous monotonic anti-aliased tube coverage (`radius = width / 2`), exact 26-connected 3D DDA for 1-px binary centerlines, and chunked broadcasted 1D ranges; added `tests/unit/test_3d_raster.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_raster.py tests/smoke/test_generate_3d.py -v` — 5/5 passed.
+- **Follow-up**: Complete Task 3.2 (lazy 3D volume allocation & 3D scale bar).
 
 ### 2026-11-20 — `a7343cb` 3dsynfibergen(topology): implement generative 3D branching and KDTree/AABB contact acceleration
 - **Branch**: `3Dfiber_validation`
