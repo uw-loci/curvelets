@@ -129,20 +129,56 @@ class ExportWorkflowMixin:
         for fiber in fiber_image.fibers:
             fiber.calculate_orientations()
 
+    @staticmethod
+    def _smoothing_signature(params):
+        return (
+            bool(getattr(getattr(params, "bubble", None), "use", False)),
+            int(getattr(getattr(params, "bubble", None), "value", 0) or 0),
+            bool(getattr(getattr(params, "swap", None), "use", False)),
+            int(getattr(getattr(params, "swap", None), "value", 0) or 0),
+            bool(getattr(getattr(params, "spline", None), "use", False)),
+            int(getattr(getattr(params, "spline", None), "value", 0) or 0),
+        )
+
     def _build_render_fiber_image(self, index):
         source_image = self.collection.get(index)
         render_params = deepcopy(source_image.params)
         self._update_fiber_params_from_ui(render_params)
         render_image = FiberImage3D(render_params) if self.is_3d_mode else FiberImage(render_params)
 
+        smoothing_unchanged = self._smoothing_signature(render_params) == self._smoothing_signature(source_image.params)
+        if smoothing_unchanged:
+            render_image.fibers = deepcopy(source_image.fibers)
+            render_image.raw_fibers = deepcopy(getattr(source_image, "raw_fibers", None) or source_image.fibers)
+            if self.is_3d_mode:
+                render_image.topology_links = deepcopy(getattr(source_image, "topology_links", []))
+                render_image.joint_points = deepcopy(getattr(source_image, "joint_points", []))
+                render_image.raw_topology_links = deepcopy(getattr(source_image, "raw_topology_links", []))
+                render_image.raw_joint_points = deepcopy(getattr(source_image, "raw_joint_points", []))
+                render_image.joints_dirty = False
+            else:
+                render_image.joint_points = deepcopy(getattr(source_image, "joint_points", []))
+                render_image.joints_dirty = getattr(source_image, "joints_dirty", False)
+                if render_image.joints_dirty:
+                    try:
+                        render_image.ensure_joints()
+                    except Exception:
+                        render_image.joints_dirty = False
+            return render_image
+
         try:
             render_image.fibers = deepcopy(self.original_fibers_by_index[index])
         except Exception:
-            render_image.fibers = deepcopy(source_image.fibers)
+            render_image.fibers = deepcopy(getattr(source_image, "raw_fibers", None) or source_image.fibers)
 
         self._apply_ui_smoothing_to_fiber_image(render_image)
         if self.is_3d_mode:
-            render_image.apply_topology_3d()
+            raw_links = getattr(source_image, "raw_topology_links", None)
+            if raw_links:
+                render_image.topology_links = deepcopy(raw_links)
+                render_image.joint_points = deepcopy(getattr(source_image, "raw_joint_points", []))
+            else:
+                render_image.apply_topology_3d()
             for fiber in render_image.fibers:
                 fiber.calculate_orientations()
             render_image.joints_dirty = False

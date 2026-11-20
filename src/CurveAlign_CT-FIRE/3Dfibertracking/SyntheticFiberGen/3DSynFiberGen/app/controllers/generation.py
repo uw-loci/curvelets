@@ -53,7 +53,10 @@ class GenerationWorkflowMixin:
             self.collection = collection
             self.display_index = 0
             self.clear_current_mode_enhanced_outputs()
-            self.original_fibers_by_index = [deepcopy(self.collection.get(i).fibers) for i in range(self.collection.size())]
+            self.original_fibers_by_index = [
+                deepcopy(getattr(self.collection.get(i), "raw_fibers", None) or self.collection.get(i).fibers)
+                for i in range(self.collection.size())
+            ]
             self.store_mode_runtime_state()
             fiber_image = self.collection.get(self.display_index)
             self.original_fibers = deepcopy(self.original_fibers_by_index[self.display_index])

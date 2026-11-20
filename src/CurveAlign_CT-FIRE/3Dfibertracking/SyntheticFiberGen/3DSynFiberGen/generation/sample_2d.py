@@ -456,6 +456,7 @@ class FiberImage:
     def __init__(self, params):
         self.params = params
         self.fibers = []
+        self.raw_fibers = []
         self.joint_points = []
         self.image = Image.new('L', (params.imageWidth.get_value(), params.imageHeight.get_value()), 0)
         self.performance_timings = {}

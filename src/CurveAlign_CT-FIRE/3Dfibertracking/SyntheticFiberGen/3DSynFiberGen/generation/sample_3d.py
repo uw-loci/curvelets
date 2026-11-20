@@ -280,12 +280,13 @@ class FiberImage3D(FiberImage):
         super().__init__(params)
         self.image = np.zeros((params.imageDepth.get_value(), params.imageHeight.get_value(), params.imageWidth.get_value()), dtype=np.uint8)
         self.topology_links = []
+        self.raw_topology_links = []
+        self.raw_joint_points = []
         self.validation_metrics = {}
         self._cached_fiber_volume_3d = None
         self._cached_centerline_volume_3d = None
         self._cached_final_output_3d = None
         self._has_full_validation_metrics = False
-        self.validation_metrics = {}
 
     def to_dict(self):
         return {
@@ -609,6 +610,9 @@ class FiberImage3D(FiberImage):
             if hasattr(self.params, "intensity"):
                 fiber.intensity = self.params.intensity.sample()
             self.fibers.append(fiber)
+        self.raw_fibers = deepcopy(self.fibers)
+        self.raw_topology_links = deepcopy(self.topology_links)
+        self.raw_joint_points = deepcopy(self.joint_points)
         self.mark_geometry_dirty()
         self.validation_metrics = {}
         self.record_timing("generate_fibers_3d_seconds", time.perf_counter() - start_time)

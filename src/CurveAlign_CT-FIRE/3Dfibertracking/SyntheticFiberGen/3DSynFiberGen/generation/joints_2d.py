@@ -151,6 +151,7 @@ def generate_fibers_2d(sample, abort_check=None):
         sample.joint_points = selected_candidate["joint_points"]
         accepted_iteration = selected_candidate["attempt_index"]
 
+    sample.raw_fibers = deepcopy(sample.fibers)
     sample.joints_dirty = not sample.params.useJoints.use
     sample.invalidate_render_cache()
     sample.generation_metadata["joint_match_target"] = target_joint_count
