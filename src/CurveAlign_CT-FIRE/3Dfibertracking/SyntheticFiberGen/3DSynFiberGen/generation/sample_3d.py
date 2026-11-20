@@ -36,7 +36,7 @@ class FiberImage3D(FiberImage):
             self.width.sigma.value = 0.75
             self.straightness.min.value = 0.94
             self.straightness.max.value = 0.99
-            self.imageDepth = Param(value=512, name="image depth", hint="The depth of the saved volume in pixels")
+            self.imageDepth = Param(value=256, name="image depth", hint="The depth of the saved volume in pixels")
             self.curvature = Param(value=0.8, name="curvature", hint="The curvature of fibers in 3D")
             self.branchingProbability = Param(value=0.1, name="branching probability", hint="The probability of fibers branching")
             self.meanDirection = Param(value=[0.0, 0.0, 1.0], name="mean direction", hint="The average fiber direction as a 3D vector")
@@ -250,11 +250,22 @@ class FiberImage3D(FiberImage):
         def verify(self):
             super().verify()
             self.imageDepth.verify(0, Param.greater)
+            self.alignment3D.verify(0.0, Param.greater_eq)
+            self.alignment3D.verify(1.0, Param.less_eq)
             self.curvature.verify(0.0, Param.greater_eq)
             self.branchingProbability.verify(0.0, Param.greater_eq)
             self.branchingProbability.verify(1.0, Param.less_eq)
-            self.meanDirection.verify(0.0, Param.greater_eq)
-            self.meanDirection.verify(1.0, Param.less_eq)
+
+            mean_dir = self.meanDirection.get_value()
+            if not isinstance(mean_dir, (list, tuple)) or len(mean_dir) != 3:
+                raise ValueError('Value of "mean direction" must be a 3-element vector [x, y, z]')
+            mean_dir_arr = np.asarray(mean_dir, dtype=float)
+            if not np.all(np.isfinite(mean_dir_arr)):
+                raise ValueError('Value of "mean direction" must contain finite numbers')
+            if float(np.linalg.norm(mean_dir_arr)) <= 1e-12:
+                raise ValueError('Value of "mean direction" must be a non-zero 3D vector')
+
+            self.downSample.verify(1.0, Param.less_eq)
             self.blurRadius.verify(0.0, Param.greater_eq)
             self.noiseMean.verify(0.0, Param.greater_eq)
             self.distanceFalloff.verify(0.0, Param.greater_eq)
@@ -262,6 +273,8 @@ class FiberImage3D(FiberImage):
             self.minAngleChange.verify(180.0, Param.less_eq)
             self.maxAngleChange.verify(0.0, Param.greater_eq)
             self.maxAngleChange.verify(180.0, Param.less_eq)
+            if float(self.minAngleChange.get_value()) > float(self.maxAngleChange.get_value()):
+                raise ValueError('Value of "min angle change" must be less than or equal to "max angle change"')
 
     def __init__(self, params):
         super().__init__(params)

@@ -252,10 +252,6 @@ class ImageCollection3D(ImageCollection):
             super().__init__()
             self.nImages = Param(value=1, name="number of images", hint="The number of images to generate")
             self.seed = Optional(value=1, name="seed", hint="Check to fix the random seed; value is the seed", use=True)
-            self.minAngleChange = Param(value=15.0, name="min angle change", hint="Minimum angle change in degrees")
-            self.maxAngleChange = Param(value=45.0, name="max angle change", hint="Maximum angle change in degrees")
-            self.min_angle_change = self.minAngleChange
-            self.max_angle_change = self.maxAngleChange
 
         @staticmethod
         def from_dict(params_dict):
