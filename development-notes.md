@@ -8,7 +8,7 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 ## Active / Unfinished Tasks
 
 ### [3DSynFiberGen] Fix 3D Fiber Generation, Rendering, Postprocessing, Export & UI Issues
-- **Status**: `in-progress` (Phase 1 complete; starting Phase 2)
+- **Status**: `in-progress` (Phases 1–2 complete; starting Phase 3)
 - **Branch**: `3Dfiber_validation`
 - **Scope**: `src/CurveAlign_CT-FIRE/3Dfibertracking/SyntheticFiberGen/3DSynFiberGen/`
 - **Confirmed Design Decisions**:
@@ -16,8 +16,8 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
   2. 3D branching (`branchingProbability`): generative branching during fiber generation.
   3. 3D Match Real Data tab: gate/disable 2D-only CT-FIRE controls in 3D mode (like Stage 2 cGAN) and guard 3D viewer against 2D/RGB inputs.
   4. 3D blur convention (`blurRadius`): standardize to `sigma = value` (matching current 2D).
-- **Remaining Phases**: Phase 2 (Tasks 2.1–2.3), Phase 3, Phase 4, Phase 5, Phase 6, Phase 7.
-- **Exact Next Step**: Phase 2 — Task 2.1 (calibrated 3D Dimroth-Watson axial alignment + consistent single/batch RNG seeding).
+- **Remaining Phases**: Phase 3 (Tasks 3.1–3.2), Phase 4, Phase 5, Phase 6, Phase 7.
+- **Exact Next Step**: Phase 3 — Task 3.1 (per-fiber rasterization eliminating vertex beading, monotonic width/DDA centerline, broadcasted chunked rendering).
 
 ---
 
@@ -33,6 +33,27 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 > - **Verification**: <tests/commands run and outcome>
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
+
+### 2026-11-20 — `a7343cb` 3dsynfibergen(topology): implement generative 3D branching and KDTree/AABB contact acceleration
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 2 (B3, F3) — `apply_topology_3d()` rarely connected fibers in sparse 3D volumes, kinked/detached 2-point fibers, and `build_geometric_contact_edges_3d()` scaled as O(N^2*S^2).
+- **Summary**: Added generative 3D branching (`_sample_branch_attachment_3d`) inside `FiberImage3D.generate_fibers_3d()` so daughter fibers spawn off parent interiors per `branchingProbability`; smoothed `_attach_endpoint_to_segment_3d()` and guarded 2-point fibers; accelerated `build_geometric_contact_edges_3d()` with `scipy.spatial.cKDTree` + AABB overlap pre-filtering in `generation/topology_3d.py`; added quantized joint deduplication in `sample_3d.py` and unit tests in `tests/unit/test_3d_topology.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_topology.py -v` — 4/4 passed.
+- **Follow-up**: Phase 2 complete. Proceeding to Phase 3 (3D rasterization & memory).
+
+### 2026-11-20 — `fa53204` 3dsynfibergen(geometry): fix 3D curve straightness, curvature spectrum, angle bounds, and adjust_angle
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 2 (B1) — `generate_endpoint_constrained_curve_3d()` produced straight needles (`~0.9991` vs requested `0.94–0.99`), ignored `minAngleChange`, canceled out `curvature`/`maxAngleChange` via capped binary search (`high_scale=4.0`), and `adjust_angle()` rotated around `current_dir` leaving angles unchanged.
+- **Summary**: Rewrote `generate_endpoint_constrained_curve_3d()` in `core/rng.py` with curvature-shaped Fourier mode weighting, normalized displacement fields, dynamic exponential bracketing on resampled polylines, `maxAngleChange` mode-damping/relaxation, `minAngleChange` support, and volume boundary clamping; fixed `adjust_angle()` and `acos` clamping; passed `min_angle_change` and `volume_bounds` from `generation/fiber.py` and `generation/sample_3d.py`; added math tests in `tests/unit/test_3d_generation_math.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_generation_math.py -v` — 5/5 passed.
+- **Follow-up**: Complete Task 2.3 (generative 3D branching & topology acceleration).
+
+### 2026-11-20 — `425b34b` 3dsynfibergen(rng): calibrate 3D axial alignment to nematic order S and unify batch seeding
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 2 (B2, F6) — `sample_oriented_direction` produced nematic order `S=0.946` at `alignment3D=0.5`, failed to reach isotropic `0.0` or exact `1.0`, and sequential vs parallel batches diverged on sample 0 for the same seed.
+- **Summary**: Replaced linear direction blending in `core/rng.py` with an exact Dimroth-Watson axial sampler calibrated via Dawson's integral so expected nematic order $S$ matches `alignment3D` across `[0, 1]`; unified sequential and parallel per-sample seed derivation via `_derive_sample_seed` in `generation/collections.py`; added statistical & reproducibility tests in `tests/unit/test_3d_generation_math.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_generation_math.py -v` — 4/4 passed.
+- **Follow-up**: Continue Phase 2 (Task 2.2: 3D curve geometry).
 
 ### 2026-11-20 — `8887cf8` 3dsynfibergen(distributions): guard flat piecewise-linear segments against div-by-zero
 - **Branch**: `3Dfiber_validation`
