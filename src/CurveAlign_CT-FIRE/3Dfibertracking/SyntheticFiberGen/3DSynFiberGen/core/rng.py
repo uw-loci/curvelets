@@ -120,7 +120,8 @@ class RngUtility3D(RngUtility):
             random_dir = RngUtility3D.random_vector_3d()
 
             # Ensure the new direction respects the angle constraints
-            angle = math.acos(direction.dot_product(random_dir))
+            dot_val = float(np.clip(direction.dot_product(random_dir), -1.0, 1.0))
+            angle = math.acos(dot_val)
             if angle < min_angle_change_rad or angle > max_angle_change_rad:
                 random_dir = RngUtility3D.constrain_angle(random_dir, direction, min_angle_change_rad, max_angle_change_rad)
 
@@ -263,6 +264,46 @@ class RngUtility3D(RngUtility):
         return Vector(*(vec / norm))
 
     @staticmethod
+    def _polyline_turn_angles_deg(points: np.ndarray) -> np.ndarray:
+        if len(points) < 3:
+            return np.zeros(0, dtype=float)
+        diffs = np.diff(points, axis=0)
+        norms = np.linalg.norm(diffs, axis=1)
+        valid = (norms[:-1] > 1e-8) & (norms[1:] > 1e-8)
+        if not np.any(valid):
+            return np.zeros(0, dtype=float)
+        u = diffs[:-1][valid] / norms[:-1][valid, np.newaxis]
+        v = diffs[1:][valid] / norms[1:][valid, np.newaxis]
+        dots = np.clip(np.sum(u * v, axis=1), -1.0, 1.0)
+        return np.degrees(np.arccos(dots))
+
+    @staticmethod
+    def _solve_curve_scale(line: np.ndarray, offset_field: np.ndarray, n_segments: int, target_length: float, chord_length: float, abort_check=None) -> np.ndarray:
+        def _resampled(scale: float) -> np.ndarray:
+            candidate = line + scale * offset_field
+            resampled = RngUtility3D.resample_polyline(candidate, n_segments)
+            resampled[0] = line[0]
+            resampled[-1] = line[-1]
+            return resampled
+
+        low_scale = 0.0
+        high_scale = max(chord_length * 0.25, 1.0)
+        max_scale = max(chord_length * 200.0, 500.0)
+        while RngUtility3D.polyline_length(_resampled(high_scale)) < target_length and high_scale < max_scale:
+            _raise_if_aborted(abort_check)
+            high_scale *= 2.0
+
+        for _ in range(24):
+            _raise_if_aborted(abort_check)
+            mid_scale = 0.5 * (low_scale + high_scale)
+            if RngUtility3D.polyline_length(_resampled(mid_scale)) < target_length:
+                low_scale = mid_scale
+            else:
+                high_scale = mid_scale
+
+        return _resampled(0.5 * (low_scale + high_scale))
+
+    @staticmethod
     def generate_endpoint_constrained_curve_3d(
         start,
         end,
@@ -271,6 +312,8 @@ class RngUtility3D(RngUtility):
         straightness: float,
         max_angle_change: float,
         curvature_scale: float = 1.0,
+        min_angle_change: float = 0.0,
+        volume_bounds=None,
         abort_check=None,
     ):
         _raise_if_aborted(abort_check)
@@ -285,9 +328,13 @@ class RngUtility3D(RngUtility):
             line = np.repeat(start_arr[np.newaxis, :], n_segments + 1, axis=0)
             return [Vector(*point) for point in line]
 
-        target_length = max(chord_length, float(n_segments) * float(segment_length))
-        straightness = float(np.clip(straightness, 0.0, 1.0))
-        if n_segments == 1 or straightness >= 0.999:
+        straightness = float(np.clip(straightness, 0.05, 1.0))
+        target_length = max(
+            chord_length,
+            chord_length / straightness,
+            float(n_segments) * float(segment_length),
+        )
+        if n_segments == 1 or (straightness >= 0.9999 and min_angle_change <= 0.0):
             line = np.linspace(start_arr, end_arr, n_segments + 1)
             return [Vector(*point) for point in line]
 
@@ -296,47 +343,96 @@ class RngUtility3D(RngUtility):
         basis_u = basis_u.to_array()
         basis_v = basis_v.to_array()
 
-        sample_count = max(16, n_segments * 4)
+        sample_count = max(24, n_segments * 4)
         t_values = np.linspace(0.0, 1.0, sample_count + 1)
         line = start_arr[np.newaxis, :] + t_values[:, np.newaxis] * chord[np.newaxis, :]
 
-        waviness_factor = max(0.0, 1.0 - straightness)
-        turn_factor = float(np.clip(max_angle_change / 45.0, 0.25, 2.0))
-        curvature_factor = max(0.1, float(curvature_scale))
-        base_amplitude = chord_length * 0.18 * waviness_factor * turn_factor * curvature_factor
-        if base_amplitude <= 1e-8:
-            resampled_line = RngUtility3D.resample_polyline(line, n_segments)
-            resampled_line[0] = start_arr
-            resampled_line[-1] = end_arr
-            return [Vector(*point) for point in resampled_line]
-
-        offset_u = np.zeros_like(t_values)
-        offset_v = np.zeros_like(t_values)
-        for mode in (1, 2, 3):
-            _raise_if_aborted(abort_check)
-            decay = 1.0 / (mode * mode)
-            offset_u += np.random.normal(0.0, base_amplitude * decay) * np.sin(np.pi * mode * t_values)
-            offset_v += np.random.normal(0.0, base_amplitude * decay) * np.sin(np.pi * mode * t_values)
-
-        offset_field = offset_u[:, np.newaxis] * basis_u[np.newaxis, :] + offset_v[:, np.newaxis] * basis_v[np.newaxis, :]
-
-        if target_length > chord_length + 1e-6:
-            low_scale = 0.0
-            high_scale = 4.0
-            for _ in range(14):
-                _raise_if_aborted(abort_check)
-                mid_scale = (low_scale + high_scale) / 2.0
-                candidate = line + mid_scale * offset_field
-                candidate_length = RngUtility3D.polyline_length(candidate)
-                if candidate_length < target_length:
-                    low_scale = mid_scale
-                else:
-                    high_scale = mid_scale
-            curve = line + low_scale * offset_field
+        # Higher curvature_scale shifts spectral energy toward higher Fourier modes
+        # (tighter bends at the same target straightness).
+        curvature_factor = max(0.0, float(curvature_scale))
+        max_modes = min(6, max(1, n_segments - 1))
+        if curvature_factor <= 1e-6:
+            mode_indices = (1,)
+            decay_exp = 3.0
         else:
-            curve = line
+            mode_indices = tuple(range(1, max_modes + 1))
+            decay_exp = float(np.clip(2.4 - 0.75 * curvature_factor, 0.35, 2.8))
 
-        resampled_curve = RngUtility3D.resample_polyline(curve, n_segments)
+        raw_u = np.zeros((len(mode_indices), len(t_values)), dtype=float)
+        raw_v = np.zeros((len(mode_indices), len(t_values)), dtype=float)
+        for idx, mode in enumerate(mode_indices):
+            _raise_if_aborted(abort_check)
+            weight = 1.0 / (float(mode) ** decay_exp)
+            sin_term = np.sin(np.pi * mode * t_values)
+            raw_u[idx] = np.random.normal(0.0, weight) * sin_term
+            raw_v[idx] = np.random.normal(0.0, weight) * sin_term
+
+        def _combine_modes(high_mode_damping: float) -> np.ndarray:
+            ou = np.zeros_like(t_values)
+            ov = np.zeros_like(t_values)
+            for idx, mode in enumerate(mode_indices):
+                factor = 1.0 if mode == 1 else (high_mode_damping ** (mode - 1))
+                ou += factor * raw_u[idx]
+                ov += factor * raw_v[idx]
+            field = ou[:, np.newaxis] * basis_u[np.newaxis, :] + ov[:, np.newaxis] * basis_v[np.newaxis, :]
+            rms = float(np.sqrt(np.mean(np.sum(field * field, axis=1))))
+            if rms <= 1e-8:
+                phi = float(np.random.uniform(0.0, 2.0 * math.pi))
+                sin1 = np.sin(np.pi * t_values)[:, np.newaxis]
+                field = sin1 * (math.cos(phi) * basis_u + math.sin(phi) * basis_v)[np.newaxis, :]
+                rms = float(np.sqrt(np.mean(np.sum(field * field, axis=1))))
+            return field / max(rms, 1e-8)
+
+        max_ang = float(np.clip(max_angle_change, 0.0, 180.0))
+        min_ang = float(np.clip(min_angle_change, 0.0, max_ang))
+
+        # Iteratively damp high-frequency modes if segment turn angles exceed max_angle_change.
+        resampled_curve = None
+        for damping in (1.0, 0.5, 0.25, 0.1, 0.0):
+            offset_field = _combine_modes(damping)
+            candidate = RngUtility3D._solve_curve_scale(
+                line, offset_field, n_segments, target_length, chord_length, abort_check=abort_check
+            )
+            resampled_curve = candidate
+            turns = RngUtility3D._polyline_turn_angles_deg(candidate)
+            if turns.size == 0 or float(np.max(turns)) <= max_ang + 1e-3:
+                break
+
+        assert resampled_curve is not None
+
+        # If min_angle_change > 0 and turns fall below min_angle_change, inject a small
+        # alternating transverse perturbation along the local normal while respecting max_ang.
+        if min_ang > 0.0 and n_segments >= 2:
+            turns = RngUtility3D._polyline_turn_angles_deg(resampled_curve)
+            if turns.size > 0 and float(np.mean(turns)) < min_ang:
+                seg_len_est = chord_length / float(n_segments)
+                half_angle_rad = math.radians(min(min_ang, max_ang)) * 0.5
+                zig_amp = 0.5 * seg_len_est * math.tan(min(half_angle_rad, math.radians(75.0)))
+                phi = float(np.random.uniform(0.0, 2.0 * math.pi))
+                zig_dir = math.cos(phi) * basis_u + math.sin(phi) * basis_v
+                for k in range(1, n_segments):
+                    sign = 1.0 if (k % 2 == 1) else -1.0
+                    resampled_curve[k] = resampled_curve[k] + sign * zig_amp * zig_dir
+
+        # Final relaxation pass if max_angle_change is still exceeded (e.g., geometrically tight
+        # straightness + small max_angle_change).
+        if max_ang < 180.0 and n_segments >= 2:
+            for _ in range(32):
+                turns = RngUtility3D._polyline_turn_angles_deg(resampled_curve)
+                if turns.size == 0 or float(np.max(turns)) <= max_ang + 0.5:
+                    break
+                updated = resampled_curve.copy()
+                for k in range(1, n_segments):
+                    updated[k] = 0.7 * resampled_curve[k] + 0.15 * (resampled_curve[k - 1] + resampled_curve[k + 1])
+                resampled_curve = updated
+
+        # Keep interior vertices inside volume bounds when endpoints are inside the volume.
+        if volume_bounds is not None and len(volume_bounds) == 3:
+            upper = np.array([max(0.0, float(v) - 1.0) for v in volume_bounds], dtype=float)
+            lower = np.zeros(3, dtype=float)
+            if np.all(start_arr >= lower) and np.all(start_arr <= upper) and np.all(end_arr >= lower) and np.all(end_arr <= upper):
+                resampled_curve[1:-1] = np.clip(resampled_curve[1:-1], lower, upper)
+
         resampled_curve[0] = start_arr
         resampled_curve[-1] = end_arr
         _raise_if_aborted(abort_check)
@@ -348,7 +444,8 @@ class RngUtility3D(RngUtility):
         Constrains a randomly generated vector to fall within a specified angle range.
         If the generated direction is outside the allowed range, it is adjusted accordingly.
         """
-        angle = math.acos(current_dir.dot_product(random_dir))
+        dot_val = float(np.clip(current_dir.normalize().dot_product(random_dir.normalize()), -1.0, 1.0))
+        angle = math.acos(dot_val)
 
         # Adjust the angle if it is outside the allowed range
         if angle < min_angle:
@@ -356,17 +453,25 @@ class RngUtility3D(RngUtility):
         if angle > max_angle:
             return RngUtility3D.adjust_angle(random_dir, current_dir, max_angle)
 
-        return random_dir
+        return random_dir.normalize()
 
     @staticmethod
     def adjust_angle(random_dir, current_dir, target_angle: float):
         """
-        Adjusts a direction vector to match a specified angle relative to the current direction.
-        Uses a rotation matrix to rotate the vector around the current direction axis.
+        Adjusts a direction vector so the angle between it and current_dir equals target_angle.
+        Rotates current_dir toward random_dir around the axis perpendicular to both vectors.
         """
-        rotation_matrix = RngUtility3D.rotation_matrix(current_dir, target_angle)
-        adjusted_dir = np.dot(rotation_matrix, random_dir.to_array())
-        return Vector(adjusted_dir[0], adjusted_dir[1], adjusted_dir[2])
+        current_unit = current_dir.normalize()
+        random_unit = random_dir.normalize()
+        axis_arr = np.cross(current_unit.to_array(), random_unit.to_array())
+        axis_norm = float(np.linalg.norm(axis_arr))
+        if axis_norm <= 1e-8:
+            axis_vec, _ = RngUtility3D.orthonormal_basis(current_unit)
+        else:
+            axis_vec = Vector(*(axis_arr / axis_norm))
+        rotation_matrix = RngUtility3D.rotation_matrix(axis_vec, target_angle)
+        adjusted_dir = np.dot(rotation_matrix, current_unit.to_array())
+        return Vector(float(adjusted_dir[0]), float(adjusted_dir[1]), float(adjusted_dir[2])).normalize()
 
     @staticmethod
     def rotation_matrix(axis, angle: float):

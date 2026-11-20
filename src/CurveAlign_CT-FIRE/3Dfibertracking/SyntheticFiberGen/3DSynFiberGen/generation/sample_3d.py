@@ -606,7 +606,12 @@ class FiberImage3D(FiberImage):
             fiber_params.end = fiber_params.start.add(direction.scalar_multiply(end_distance))
 
             fiber = Fiber(fiber_params)
-            fiber.generate_3d(abort_check=abort_check)
+            volume_bounds = (
+                self.params.imageWidth.get_value(),
+                self.params.imageHeight.get_value(),
+                self.params.imageDepth.get_value(),
+            )
+            fiber.generate_3d(abort_check=abort_check, volume_bounds=volume_bounds)
             if hasattr(self.params, "intensity"):
                 fiber.intensity = self.params.intensity.sample()
             self.fibers.append(fiber)

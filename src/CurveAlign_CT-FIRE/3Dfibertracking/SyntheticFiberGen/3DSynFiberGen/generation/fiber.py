@@ -151,7 +151,7 @@ class Fiber:
             width += RngUtility.next_double(-variability, variability)
             self.calculate_orientations()  # Calculate orientations after generating points
     
-    def generate_3d(self, abort_check=None):
+    def generate_3d(self, abort_check=None, volume_bounds=None):
         self.abort_flag = False
         _raise_if_aborted(abort_check)
 
@@ -163,6 +163,8 @@ class Fiber:
             self.params.straightness,
             self.params.max_angle_change,
             getattr(self.params, "curvature_scale", 1.0),
+            min_angle_change=getattr(self.params, "min_angle_change", 0.0),
+            volume_bounds=volume_bounds,
             abort_check=abort_check,
         )
         width = self.params.start_width
