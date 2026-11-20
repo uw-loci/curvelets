@@ -772,7 +772,7 @@ class FiberImage3D(FiberImage):
 
         if not mask_mode and getattr(params, "psfEnabled", None) and params.psfEnabled.use:
             manager = PSFManager(params)
-            psf_result = manager.apply(output, volume=True, abort_check=abort_check)
+            psf_result = manager.apply(output, volume=True, abort_check=abort_check, return_float=True)
             if psf_result is not None:
                 output = psf_result.astype(np.float32)
 

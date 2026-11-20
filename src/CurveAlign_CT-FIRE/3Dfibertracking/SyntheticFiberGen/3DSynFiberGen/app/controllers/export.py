@@ -108,6 +108,41 @@ class ExportWorkflowMixin:
                 fiber_params.saltPepperProb.use = (model == 'salt-and-pepper') and self.saltpepper_check.isChecked()
                 if self.saltpepper_field.text():
                     fiber_params.saltPepperProb.value = float(self.saltpepper_field.text())
+
+            if hasattr(fiber_params, 'psfEnabled') and hasattr(self, 'apply_psf_checkbox'):
+                fiber_params.psfEnabled.use = bool(self.apply_psf_checkbox.isChecked())
+            if hasattr(fiber_params, 'psfType') and hasattr(self, 'psf_type_combo'):
+                fiber_params.psfType.value = self.psf_type_combo.currentText()
+            psf_float_fields = (
+                ('psfGaussianNA', 'psf_gaussian_na_field'),
+                ('psfGaussianWavelength', 'psf_gaussian_wavelength_field'),
+                ('psfPixelSizeZ', 'psf_voxel_z_field'),
+                ('psfPixelSizeY', 'psf_voxel_y_field'),
+                ('psfPixelSizeX', 'psf_voxel_x_field'),
+                ('psfVectorialNA', 'psf_vectorial_na_field'),
+                ('psfVectorialMediumRI', 'psf_vectorial_medium_ri_field'),
+                ('psfVectorialSampleRI', 'psf_vectorial_sample_ri_field'),
+                ('psfVectorialWavelength', 'psf_vectorial_wavelength_field'),
+                ('psfVectorialPolarization', 'psf_vectorial_polarization_field'),
+                ('psfVectorialVolumeZ', 'psf_vectorial_volume_z_field'),
+                ('psfVectorialVolumeY', 'psf_vectorial_volume_y_field'),
+                ('psfVectorialVolumeX', 'psf_vectorial_volume_x_field'),
+            )
+            for param_attr, widget_attr in psf_float_fields:
+                if hasattr(fiber_params, param_attr) and hasattr(self, widget_attr):
+                    text = getattr(self, widget_attr).text().strip()
+                    if text:
+                        getattr(fiber_params, param_attr).value = float(text)
+            psf_int_fields = (
+                ('psfVectorialShapeZ', 'psf_vectorial_shape_z_field'),
+                ('psfVectorialShapeY', 'psf_vectorial_shape_y_field'),
+                ('psfVectorialShapeX', 'psf_vectorial_shape_x_field'),
+            )
+            for param_attr, widget_attr in psf_int_fields:
+                if hasattr(fiber_params, param_attr) and hasattr(self, widget_attr):
+                    text = getattr(self, widget_attr).text().strip()
+                    if text:
+                        getattr(fiber_params, param_attr).value = int(text)
         except Exception:
             pass
 

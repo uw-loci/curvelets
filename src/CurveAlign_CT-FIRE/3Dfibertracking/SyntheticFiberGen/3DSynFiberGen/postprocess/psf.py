@@ -27,51 +27,56 @@ class PSFManager:
         self.params = params
         self._cache = getattr(self.params, "_psf_cache", {})
 
-    def apply(self, data: np.ndarray, volume: bool, abort_check=None):
+    def apply(self, data: np.ndarray, volume: bool, abort_check=None, return_float: bool = False):
         """
-        Convolve data with the configured PSF.
+        Convolve data with the configured PSF while preserving intensity scale.
 
         Args:
             data: Numpy array representing either a 2D image (H, W) or 3D volume (Z, Y, X).
             volume: True for 3D data, False for 2D.
+            return_float: When True, returns a float32 array in [0, 255] without uint8 quantization.
 
         Returns:
-            uint8 array with the same shape as the input, or None if PSF is disabled.
+            uint8 (or float32 if return_float=True) array with the same shape as input,
+            or None if PSF is disabled.
         """
-        kernel = self.get_kernel()
+        kernel = self.get_kernel(abort_check=abort_check)
         if kernel is None:
             return None
 
         _raise_if_aborted(abort_check)
         np_data = np.asarray(data, dtype=np.float32)
-        np_data -= np_data.min()
-        max_val = np_data.max()
-        if max_val > 0:
-            np_data /= max_val
+        before_mean = float(np_data.mean()) if np_data.size else 0.0
+        before_std = float(np_data.std()) if np_data.size else 0.0
 
         if volume:
             psf = kernel
         else:
             psf = kernel[kernel.shape[0] // 2]
-            psf_sum = psf.sum()
+            psf_sum = float(psf.sum())
             if psf_sum <= 0:
                 return None
-            psf = psf / psf_sum
+            psf = (psf / psf_sum).astype(np.float32)
 
         _raise_if_aborted(abort_check)
-        convolved = fftconvolve(np_data, psf, mode="same")
+        convolved = fftconvolve(np_data, psf, mode="same").astype(np.float32)
         _raise_if_aborted(abort_check)
-        convolved = np.clip(convolved, 0.0, None)
-        convolved -= convolved.min()
-        conv_max = convolved.max()
-        if conv_max > 0:
-            convolved /= conv_max
-        return (convolved * 255.0).astype(np.uint8)
+        convolved = np.clip(convolved, 0.0, 255.0)
+        set_last_psf_stats({
+            "volume": bool(volume),
+            "before_mean": before_mean,
+            "after_mean": float(convolved.mean()) if convolved.size else 0.0,
+            "before_std": before_std,
+            "after_std": float(convolved.std()) if convolved.size else 0.0,
+        })
+        if return_float:
+            return convolved
+        return np.rint(convolved).astype(np.uint8)
 
     # ------------------------------------------------------------------
     # Internal helpers
 
-    def get_kernel(self):
+    def get_kernel(self, abort_check=None):
         if not self._psf_is_enabled():
             return None
 
@@ -118,7 +123,8 @@ class PSFManager:
                         "polarization_angle_deg": float(self.params.psfVectorialPolarization.get_value()),
                         "dims_um": dims_um,
                         "shape_pix": shape_pix,
-                    }
+                    },
+                    abort_check=abort_check,
                 )
                 self._cache[key] = kernel
         else:

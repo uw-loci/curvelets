@@ -4,8 +4,9 @@ import math
 from collections.abc import Iterable
 
 import numpy as np
-from scipy.integrate import simpson
 from scipy.special import j0, j1, jv
+
+from core.abort import _raise_if_aborted
 
 ArrayLike3D = np.ndarray
 
@@ -77,8 +78,17 @@ def generate_psf_gaussian(
     return (psf / psf_sum).astype(np.float32)
 
 
+def _simpson_weights(n_points: int, step: float) -> np.ndarray:
+    """Exact composite Simpson's 1/3 quadrature weights for an odd number of uniform points."""
+    weights = np.ones(n_points, dtype=np.float64)
+    weights[1:-1:2] = 4.0
+    weights[2:-2:2] = 2.0
+    return weights * (step / 3.0)
+
+
 def generate_psf_vectorial(
-    params: dict[str, float | tuple[float, float, float]]
+    params: dict[str, float | tuple[float, float, float]],
+    abort_check=None,
 ) -> ArrayLike3D:
     """
     Create a high-fidelity vectorial (Richards–Wolf) PSF suitable for SHG imaging.
@@ -95,6 +105,7 @@ def generate_psf_vectorial(
     Returns:
         Normalized |E|^4 SHG PSF volume (sum equals 1.0).
     """
+    _raise_if_aborted(abort_check)
     required = (
         "NA",
         "n_medium",
@@ -130,9 +141,9 @@ def generate_psf_vectorial(
     y_axis = np.linspace(-y_dim / 2.0, y_dim / 2.0, y_pix)
     x_axis = np.linspace(-x_dim / 2.0, x_dim / 2.0, x_pix)
 
-    zz, yy, xx = np.meshgrid(z_axis, y_axis, x_axis, indexing="ij")
-    rho = np.sqrt(xx**2 + yy**2)
-    phi = np.arctan2(yy, xx)
+    yy, xx = np.meshgrid(y_axis, x_axis, indexing="ij")
+    rho_flat = np.sqrt(xx**2 + yy**2).ravel()
+    phi_2d = np.arctan2(yy, xx)
 
     k0 = 2.0 * math.pi / wavelength_um
     k_medium = k0 * n_medium
@@ -140,33 +151,53 @@ def generate_psf_vectorial(
     alpha = math.asin(NA / n_medium)
     A = (math.pi * k_medium) / (wavelength_um * (n_medium**2))
 
-    integration_steps = max(30, min(80, int(50 * NA)))
+    # Ensure odd number of steps for exact composite Simpson's 1/3 rule.
+    integration_steps = max(31, min(81, int(50 * NA)))
+    if integration_steps % 2 == 0:
+        integration_steps += 1
     theta_vec = np.linspace(0.0, alpha, integration_steps)
-    theta_grid, _, _, _ = np.meshgrid(
-        theta_vec, z_axis, y_axis, x_axis, indexing="ij", sparse=True
-    )
+    dtheta = float(theta_vec[1] - theta_vec[0]) if integration_steps > 1 else alpha
+    simp_w = _simpson_weights(integration_steps, dtheta)
 
-    cos_theta = np.cos(theta_grid)
-    sin_theta = np.sin(theta_grid)
+    cos_theta = np.cos(theta_vec)
+    sin_theta = np.sin(theta_vec)
     apodization = np.sqrt(np.clip(cos_theta, 1e-6, None))
 
-    phase = np.exp(1j * k_sample * zz * cos_theta)
-    common = A * apodization * sin_theta * (1 + cos_theta) * phase
+    # Separable Richards-Wolf Debye integrals:
+    #   I0 ~ (1 + cos(theta)) * J0(k * rho * sin(theta))
+    #   I1 ~ sin(theta)       * J1(k * rho * sin(theta))
+    #   I2 ~ (1 - cos(theta)) * J2(k * rho * sin(theta))
+    # Factor out z-dependent phase exp(i * k_sample * z * cos(theta)) so Bessel terms
+    # are evaluated only once on the 2D (theta, y*x) grid and contracted via matrix multiply.
+    base_theta = A * apodization * sin_theta * simp_w
+    phase_zt = np.exp(1j * k_sample * z_axis[:, np.newaxis] * cos_theta[np.newaxis, :])
 
-    argument = k_sample * rho * sin_theta
-    I0 = simpson(common * j0(argument), theta_vec, axis=0)
-    I1 = simpson(common * j1(argument), theta_vec, axis=0)
-    I2 = simpson(common * jv(2, argument), theta_vec, axis=0)
+    _raise_if_aborted(abort_check)
+    arg_tr = (k_sample * sin_theta[:, np.newaxis]) * rho_flat[np.newaxis, :]
+    b0 = ((1.0 + cos_theta) * base_theta)[:, np.newaxis] * j0(arg_tr)
+    _raise_if_aborted(abort_check)
+    b1 = (sin_theta * base_theta)[:, np.newaxis] * j1(arg_tr)
+    _raise_if_aborted(abort_check)
+    b2 = ((1.0 - cos_theta) * base_theta)[:, np.newaxis] * jv(2, arg_tr)
+    _raise_if_aborted(abort_check)
 
-    Ex = I0 + I2 * np.cos(2.0 * (phi - polarization_angle))
-    Ey = I2 * np.sin(2.0 * (phi - polarization_angle))
-    Ez = -2j * I1 * np.cos(phi - polarization_angle)
+    I0 = (phase_zt @ b0).reshape(z_pix, y_pix, x_pix)
+    I1 = (phase_zt @ b1).reshape(z_pix, y_pix, x_pix)
+    I2 = (phase_zt @ b2).reshape(z_pix, y_pix, x_pix)
+
+    cos_2phi = np.cos(2.0 * (phi_2d - polarization_angle))[np.newaxis, :, :]
+    sin_2phi = np.sin(2.0 * (phi_2d - polarization_angle))[np.newaxis, :, :]
+    cos_phi = np.cos(phi_2d - polarization_angle)[np.newaxis, :, :]
+
+    Ex = I0 + I2 * cos_2phi
+    Ey = I2 * sin_2phi
+    Ez = -2j * I1 * cos_phi
 
     intensity = np.real(
         Ex * np.conj(Ex) + Ey * np.conj(Ey) + Ez * np.conj(Ez)
     )
     shg_psf = intensity**2  # SHG ~ |E|^4
-    shg_sum = shg_psf.sum()
+    shg_sum = float(shg_psf.sum())
     if shg_sum <= 0:
         raise ValueError("Vectorial PSF computation produced zero energy.")
     return (shg_psf / shg_sum).astype(np.float32)
