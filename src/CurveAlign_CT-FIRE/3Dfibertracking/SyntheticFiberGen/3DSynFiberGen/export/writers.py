@@ -93,12 +93,30 @@ def _infer_axes(array: np.ndarray, is_3d: bool) -> Optional[str]:
     return None
 
 
-def _write_ome_tiff(path: str | Path, array: Any, is_3d: bool):
+def _write_ome_tiff(
+    path: str | Path,
+    array: Any,
+    is_3d: bool,
+    pixel_size_x_um: Optional[float] = None,
+    pixel_size_y_um: Optional[float] = None,
+    voxel_size_z_um: Optional[float] = None,
+):
     image = _prepare_image_array(array)
     axes = _infer_axes(image, is_3d)
     try:
-        metadata = {"axes": axes} if axes else None
-        tiff.imwrite(path, image, ome=True, metadata=metadata)
+        metadata: dict[str, Any] = {}
+        if axes:
+            metadata["axes"] = axes
+        if pixel_size_x_um is not None and pixel_size_x_um > 0:
+            metadata["PhysicalSizeX"] = float(pixel_size_x_um)
+            metadata["PhysicalSizeXUnit"] = "µm"
+        if pixel_size_y_um is not None and pixel_size_y_um > 0:
+            metadata["PhysicalSizeY"] = float(pixel_size_y_um)
+            metadata["PhysicalSizeYUnit"] = "µm"
+        if is_3d and voxel_size_z_um is not None and voxel_size_z_um > 0:
+            metadata["PhysicalSizeZ"] = float(voxel_size_z_um)
+            metadata["PhysicalSizeZUnit"] = "µm"
+        tiff.imwrite(path, image, ome=True, metadata=metadata or None)
     except Exception:
         tiff.imwrite(path, image)
 
@@ -336,7 +354,14 @@ def _write_default_files(sample_dir: Path, sample, export_detail: str, include_e
         if artifact is None:
             continue
         path = images_dir / IMAGE_FILE_NAMES[key]
-        _write_ome_tiff(path, artifact, sample.is_3d)
+        _write_ome_tiff(
+            path,
+            artifact,
+            sample.is_3d,
+            pixel_size_x_um=sample.pixel_size_x_um,
+            pixel_size_y_um=sample.pixel_size_y_um,
+            voxel_size_z_um=sample.voxel_size_z_um,
+        )
         files_present["images"].append(path.name)
 
     metric_frames = {

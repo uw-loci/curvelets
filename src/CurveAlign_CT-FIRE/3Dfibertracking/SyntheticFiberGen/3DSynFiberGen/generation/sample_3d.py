@@ -421,15 +421,17 @@ class FiberImage3D(FiberImage):
         centerline_voxels = np.nan
         centerline_components = np.nan
         if include_raster_metrics:
-            if fiber_volume is None:
+            if fiber_volume is None and self.should_generate_fiber_image(self.params):
                 fiber_volume = self.render_fiber_volume_3d(abort_check=abort_check)
-            if centerline_volume is None:
+            if centerline_volume is None and self.should_generate_centerline_label(self.params):
                 centerline_volume = self.render_centerline_volume_3d(abort_check=abort_check)
 
             _raise_if_aborted(abort_check)
-            fiber_voxels = int((fiber_volume > 0).sum())
-            centerline_voxels = int((centerline_volume > 0).sum())
-            _, centerline_components = label(centerline_volume > 0)
+            if fiber_volume is not None:
+                fiber_voxels = int((fiber_volume > 0).sum())
+            if centerline_volume is not None:
+                centerline_voxels = int((centerline_volume > 0).sum())
+                _, centerline_components = label(centerline_volume > 0, structure=np.ones((3, 3, 3), dtype=int))
         topology_edge_pairs = [
             (int(link["fiber_id"]), int(link["connected_fiber_id"]))
             for link in self.topology_links
@@ -441,6 +443,11 @@ class FiberImage3D(FiberImage):
             else []
         )
 
+        has_both_volumes = (
+            include_raster_metrics
+            and not np.isnan(fiber_voxels)
+            and not np.isnan(centerline_voxels)
+        )
         metrics = {
             "fiber_count": int(len(self.fibers)),
             "topology_link_count": int(len(self.topology_links)),
@@ -448,10 +455,10 @@ class FiberImage3D(FiberImage):
             "geometric_contact_edge_count": int(len(geometric_contact_edges)) if include_contact_metrics else np.nan,
             "geometric_contact_component_count": int(self._count_graph_components(len(self.fibers), geometric_contact_edges)) if include_contact_metrics else np.nan,
             "joint_count_3d": int(len(self.joint_points)),
-            "raster_centerline_component_count": int(centerline_components) if include_raster_metrics else np.nan,
+            "raster_centerline_component_count": int(centerline_components) if not np.isnan(centerline_components) else np.nan,
             "fiber_voxel_count": fiber_voxels,
             "centerline_voxel_count": centerline_voxels,
-            "fiber_to_centerline_voxel_ratio": float(fiber_voxels / max(centerline_voxels, 1)) if include_raster_metrics else np.nan,
+            "fiber_to_centerline_voxel_ratio": float(fiber_voxels / max(centerline_voxels, 1)) if has_both_volumes else np.nan,
             "mean_path_length": float(np.mean(path_lengths)) if path_lengths else 0.0,
             "std_path_length": float(np.std(path_lengths)) if path_lengths else 0.0,
             "mean_straightness": float(np.mean(straightness_values)) if straightness_values else 0.0,
@@ -824,9 +831,12 @@ class FiberImage3D(FiberImage):
             self.record_timing("render_postprocess_3d_seconds", time.perf_counter() - start_time)
         return self.image
 
-    # 3D-specific CSV export: extend parent with depth/volume metrics
+    # 3D-specific CSV export: extend parent with depth/volume and 3D orientation metrics
     def to_csv_data(self):
         network_df, summary_df, segments_df, points_df, joints_df, params_df = super().to_csv_data()
+        if not summary_df.empty and len(summary_df) == len(self.fibers):
+            summary_df["Start Z"] = [f.points[0].z if f.points else 0.0 for f in self.fibers]
+            summary_df["End Z"] = [f.points[-1].z if f.points else 0.0 for f in self.fibers]
         joints_df = pd.DataFrame([
             {
                 "Joint ID": idx,
@@ -836,12 +846,28 @@ class FiberImage3D(FiberImage):
             }
             for idx, joint in enumerate(self.joint_points)
         ])
+        # Compute 3D nematic tensor alignment across all 3D segments
+        seg_dirs = []
+        for fiber in self.fibers:
+            for seg_idx in range(len(fiber.points) - 1):
+                delta = fiber.points[seg_idx + 1].subtract(fiber.points[seg_idx]).to_array()
+                norm = float(np.linalg.norm(delta))
+                if norm > 1e-8:
+                    seg_dirs.append(delta / norm)
+        if seg_dirs:
+            dir_arr = np.asarray(seg_dirs, dtype=float)
+            q_tensor = (dir_arr.T @ dir_arr) / float(len(dir_arr))
+            lambda_max = float(np.linalg.eigvalsh(q_tensor)[-1])
+            network_alignment_3d = float(np.clip(0.5 * (3.0 * lambda_max - 1.0), 0.0, 1.0))
+        else:
+            network_alignment_3d = 0.0
         try:
             depth = int(self.params.imageDepth.get_value()) if hasattr(self.params, 'imageDepth') else 0
         except Exception:
             depth = 0
         if not network_df.empty:
             try:
+                network_df.loc[0, 'Network Alignment'] = network_alignment_3d
                 network_df.loc[0, 'Image Depth (px)'] = depth
                 width = float(network_df.loc[0, 'Image Width (px)']) if 'Image Width (px)' in network_df.columns else 0.0
                 height = float(network_df.loc[0, 'Image Height (px)']) if 'Image Height (px)' in network_df.columns else 0.0

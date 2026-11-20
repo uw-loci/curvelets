@@ -141,16 +141,37 @@ def _sample_annulus(image: np.ndarray, fiber_mask: np.ndarray, point_xyz: np.nda
     return float(np.mean(values)), float(np.std(values))
 
 
+def _axial_circular_mean_deg(angles_deg) -> float:
+    """Axial (180-degree periodic) circular mean of orientation angles in degrees -> [0, 180)."""
+    if not angles_deg:
+        return np.nan
+    arr = np.asarray(angles_deg, dtype=float)
+    arr = arr[np.isfinite(arr)]
+    if arr.size == 0:
+        return np.nan
+    rads = np.deg2rad(arr)
+    mean_cos = float(np.mean(np.cos(2.0 * rads)))
+    mean_sin = float(np.mean(np.sin(2.0 * rads)))
+    if abs(mean_cos) <= 1e-12 and abs(mean_sin) <= 1e-12:
+        return 0.0
+    return float((np.degrees(0.5 * np.arctan2(mean_sin, mean_cos)) + 180.0) % 180.0)
+
+
 def _infer_units(params, is_3d: bool):
     scale_param = getattr(params, "scale", None)
     scale_value = _safe_float(_param_value(scale_param), None) if _param_use(scale_param) else None
     pixel_size_xy = (1.0 / scale_value) if scale_value and scale_value > 0 else None
 
     if is_3d:
-        px_x = _safe_float(_param_value(getattr(params, "psfPixelSizeX", None)), pixel_size_xy)
-        px_y = _safe_float(_param_value(getattr(params, "psfPixelSizeY", None)), pixel_size_xy)
-        px_z = _safe_float(_param_value(getattr(params, "psfPixelSizeZ", None)), pixel_size_xy)
-        return px_x, px_y, px_z
+        psf_x = _safe_float(_param_value(getattr(params, "psfPixelSizeX", None)), None)
+        psf_y = _safe_float(_param_value(getattr(params, "psfPixelSizeY", None)), None)
+        psf_z = _safe_float(_param_value(getattr(params, "psfPixelSizeZ", None)), None)
+        if pixel_size_xy is not None:
+            px_x = pixel_size_xy
+            px_y = pixel_size_xy
+            px_z = psf_z if (_param_use(getattr(params, "psfEnabled", None)) and psf_z is not None) else pixel_size_xy
+            return px_x, px_y, px_z
+        return psf_x, psf_y, psf_z
     return pixel_size_xy, pixel_size_xy, None
 
 
@@ -196,26 +217,32 @@ def _safe_nanmean(values):
 
 
 def _global_alignment_score(sample: CanonicalSample):
+    """Nematic (axial) global alignment order parameter S in [0, 1] via orientation tensor Q = <v v^T>.
+    Invariant to antiparallel fiber sign flips (+v vs -v).
+    """
     directions = []
     for fiber in sample.fibers:
         for segment in fiber.segments:
-            start = np.asarray([segment.start_x_px, segment.start_y_px, segment.start_z_px], dtype=float)
-            end = np.asarray([segment.end_x_px, segment.end_y_px, segment.end_z_px], dtype=float)
+            if sample.is_3d:
+                start = np.asarray([segment.start_x_px, segment.start_y_px, segment.start_z_px], dtype=float)
+                end = np.asarray([segment.end_x_px, segment.end_y_px, segment.end_z_px], dtype=float)
+            else:
+                start = np.asarray([segment.start_x_px, segment.start_y_px], dtype=float)
+                end = np.asarray([segment.end_x_px, segment.end_y_px], dtype=float)
             vec = end - start
-            length = np.linalg.norm(vec)
+            length = float(np.linalg.norm(vec))
             if length <= 1e-8:
                 continue
             directions.append(vec / length)
     if not directions:
         return np.nan
     direction_array = np.asarray(directions, dtype=float)
-    mean_vec = np.mean(direction_array, axis=0)
-    mean_norm = np.linalg.norm(mean_vec)
-    if mean_norm <= 1e-8:
-        return 0.0
-    mean_vec = mean_vec / mean_norm
-    scores = np.abs(direction_array @ mean_vec)
-    return float(np.mean(scores))
+    tensor_q = (direction_array.T @ direction_array) / float(len(direction_array))
+    eigvals = np.linalg.eigvalsh(tensor_q)
+    lambda_max = float(eigvals[-1])
+    if sample.is_3d:
+        return float(np.clip(0.5 * (3.0 * lambda_max - 1.0), 0.0, 1.0))
+    return float(np.clip(2.0 * lambda_max - 1.0, 0.0, 1.0))
 
 
 class _UnionFind:

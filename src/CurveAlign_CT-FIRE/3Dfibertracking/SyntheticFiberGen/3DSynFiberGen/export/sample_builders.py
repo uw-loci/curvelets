@@ -14,6 +14,7 @@ except ImportError:  # pragma: no cover
 
 from ._builder_utils import (
     _as_array,
+    _axial_circular_mean_deg,
     _curvature_three_points,
     _distance_transform_for_image,
     _infer_units,
@@ -151,13 +152,29 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
         fiber_id = len(sample.fibers)
 
         point_arrays = [_as_array(point) for point in points]
+        has_phys_scale = (
+            pixel_size_x_um is not None
+            and pixel_size_y_um is not None
+            and (not is_3d or voxel_size_z_um is not None)
+        )
+        phys_scale = (
+            np.asarray([pixel_size_x_um, pixel_size_y_um, voxel_size_z_um if is_3d else 0.0], dtype=float)
+            if has_phys_scale
+            else None
+        )
+        point_arrays_um = [pt * phys_scale for pt in point_arrays] if phys_scale is not None else None
+
         cumulative_s = [0.0]
+        cumulative_s_um = [0.0] if point_arrays_um is not None else None
         for i in range(1, len(point_arrays)):
             cumulative_s.append(cumulative_s[-1] + float(np.linalg.norm(point_arrays[i] - point_arrays[i - 1])))
+            if cumulative_s_um is not None and point_arrays_um is not None:
+                cumulative_s_um.append(cumulative_s_um[-1] + float(np.linalg.norm(point_arrays_um[i] - point_arrays_um[i - 1])))
 
         fiber_points = []
         fiber_segments = []
         curvature_values = []
+        curvature_values_um = []
         radius_values_px = []
         seg_orient_xy = []
         seg_orient_yz = []
@@ -167,10 +184,20 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
             width_value = widths[min(point_index, len(widths) - 1)] if widths else np.nan
             radius_px = float(width_value) / 2.0 if not np.isnan(width_value) else np.nan
             curvature_px_inv = None
+            curvature_um_inv = None
             if 0 < point_index < len(point_arrays) - 1:
                 curvature_px_inv = _curvature_three_points(point_arrays[point_index - 1], point_array, point_arrays[point_index + 1])
                 curvature_values.append(curvature_px_inv)
+                if point_arrays_um is not None:
+                    curvature_um_inv = _curvature_three_points(
+                        point_arrays_um[point_index - 1], point_arrays_um[point_index], point_arrays_um[point_index + 1]
+                    )
+                    curvature_values_um.append(curvature_um_inv)
+                elif pixel_size_x_um:
+                    curvature_um_inv = curvature_px_inv / pixel_size_x_um
+                    curvature_values_um.append(curvature_um_inv)
             radius_values_px.append(radius_px)
+            s_um_val = float(cumulative_s_um[point_index]) if cumulative_s_um is not None else _to_um(float(cumulative_s[point_index]), pixel_size_x_um)
             fiber_points.append(CanonicalPoint(
                 point_index=point_index,
                 x_px=float(point_array[0]),
@@ -180,9 +207,9 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
                 x_um=_to_um(float(point_array[0]), pixel_size_x_um),
                 y_um=_to_um(float(point_array[1]), pixel_size_y_um),
                 z_um=_to_um(float(point_array[2]), voxel_size_z_um) if is_3d else 0.0,
-                s_um=_to_um(float(cumulative_s[point_index]), pixel_size_x_um),
+                s_um=s_um_val,
                 curvature_px_inv=curvature_px_inv,
-                curvature_um_inv=(curvature_px_inv / pixel_size_x_um) if curvature_px_inv is not None and pixel_size_x_um else None,
+                curvature_um_inv=curvature_um_inv,
                 radius_px=radius_px,
                 radius_um=_to_um(radius_px, pixel_size_x_um) if not np.isnan(radius_px) else None,
                 source_type="centerline_geometry",
@@ -193,6 +220,11 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
             end = point_arrays[segment_index + 1]
             seg_vec = end - start
             seg_len = float(np.linalg.norm(seg_vec))
+            seg_len_um = (
+                float(np.linalg.norm(point_arrays_um[segment_index + 1] - point_arrays_um[segment_index]))
+                if point_arrays_um is not None
+                else _to_um(seg_len, pixel_size_x_um)
+            )
             orient_xy, orient_yz, orient_xz = _orientation_degrees(seg_vec)
             seg_orient_xy.append(orient_xy)
             seg_orient_yz.append(orient_yz)
@@ -209,7 +241,7 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
                 end_y_px=float(end[1]),
                 end_z_px=float(end[2]) if is_3d else 0.0,
                 segment_length_px=seg_len,
-                segment_length_um=_to_um(seg_len, pixel_size_x_um),
+                segment_length_um=seg_len_um,
                 tangent_xy_deg=orient_xy,
                 tangent_yz_deg=orient_yz if is_3d else None,
                 tangent_xz_deg=orient_xz if is_3d else None,
@@ -222,12 +254,19 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
             segment_fiber_ids.append(fiber_id)
 
         contour_length_px = float(cumulative_s[-1])
+        contour_length_um = float(cumulative_s_um[-1]) if cumulative_s_um is not None else _to_um(contour_length_px, pixel_size_x_um)
         chord_px = float(np.linalg.norm(point_arrays[-1] - point_arrays[0]))
+        chord_um = (
+            float(np.linalg.norm(point_arrays_um[-1] - point_arrays_um[0]))
+            if point_arrays_um is not None
+            else _to_um(chord_px, pixel_size_x_um)
+        )
         radius_array_px = np.asarray([v for v in radius_values_px if not np.isnan(v)], dtype=float)
         curvature_array = np.asarray(curvature_values, dtype=float) if curvature_values else np.asarray([], dtype=float)
-        orientation_mean_xy = float(np.mean(seg_orient_xy)) if seg_orient_xy else np.nan
-        orientation_mean_yz = float(np.mean(seg_orient_yz)) if seg_orient_yz else np.nan
-        orientation_mean_xz = float(np.mean(seg_orient_xz)) if seg_orient_xz else np.nan
+        curvature_array_um = np.asarray(curvature_values_um, dtype=float) if curvature_values_um else np.asarray([], dtype=float)
+        orientation_mean_xy = _axial_circular_mean_deg(seg_orient_xy)
+        orientation_mean_yz = _axial_circular_mean_deg(seg_orient_yz)
+        orientation_mean_xz = _axial_circular_mean_deg(seg_orient_xz)
         touches_boundary = any(_touches_boundary(point, dims_xyz, is_3d=is_3d) for point in point_arrays)
         is_closed = bool(np.linalg.norm(point_arrays[-1] - point_arrays[0]) <= max(1.0, np.nanmean(radius_array_px) if radius_array_px.size else 1.0))
 
@@ -237,9 +276,9 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
             segments=fiber_segments,
             metrics={
                 "contour_length_px": contour_length_px,
-                "contour_length_um": _to_um(contour_length_px, pixel_size_x_um),
+                "contour_length_um": contour_length_um,
                 "end_to_end_distance_px": chord_px,
-                "end_to_end_distance_um": _to_um(chord_px, pixel_size_x_um),
+                "end_to_end_distance_um": chord_um,
                 "straightness": (chord_px / contour_length_px) if contour_length_px > 0 else np.nan,
                 "orientation_mean_xy_deg": orientation_mean_xy,
                 "orientation_mean_yz_deg": orientation_mean_yz if is_3d else np.nan,
@@ -247,9 +286,9 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
                 "curvature_mean_px_inv": float(np.mean(curvature_array)) if curvature_array.size else np.nan,
                 "curvature_std_px_inv": float(np.std(curvature_array)) if curvature_array.size else np.nan,
                 "curvature_max_px_inv": float(np.max(curvature_array)) if curvature_array.size else np.nan,
-                "curvature_mean_um_inv": float(np.mean(curvature_array) / pixel_size_x_um) if curvature_array.size and pixel_size_x_um else np.nan,
-                "curvature_std_um_inv": float(np.std(curvature_array) / pixel_size_x_um) if curvature_array.size and pixel_size_x_um else np.nan,
-                "curvature_max_um_inv": float(np.max(curvature_array) / pixel_size_x_um) if curvature_array.size and pixel_size_x_um else np.nan,
+                "curvature_mean_um_inv": float(np.mean(curvature_array_um)) if curvature_array_um.size else np.nan,
+                "curvature_std_um_inv": float(np.std(curvature_array_um)) if curvature_array_um.size else np.nan,
+                "curvature_max_um_inv": float(np.max(curvature_array_um)) if curvature_array_um.size else np.nan,
                 "radius_mean_px": float(np.mean(radius_array_px)) if radius_array_px.size else np.nan,
                 "radius_std_px": float(np.std(radius_array_px)) if radius_array_px.size else np.nan,
                 "radius_min_px": float(np.min(radius_array_px)) if radius_array_px.size else np.nan,
@@ -402,6 +441,15 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
         intensity_threshold = max(1.0, 0.25 * float(np.max(fiber_image_arr))) if fiber_image_arr.size else 1.0
         binary_fiber_region = fiber_image_arr >= intensity_threshold
         image_dt = _distance_transform_for_image(binary_fiber_region) if np.any(binary_fiber_region) else None
+        if is_3d and fiber_image_arr.ndim == 3:
+            img_scale_x = float(fiber_image_arr.shape[2]) / max(float(dims_xyz[0]), 1.0)
+            img_scale_y = float(fiber_image_arr.shape[1]) / max(float(dims_xyz[1]), 1.0)
+            img_scale_z = float(fiber_image_arr.shape[0]) / max(float(dims_xyz[2]), 1.0)
+        else:
+            img_scale_x = float(fiber_image_arr.shape[1]) / max(float(dims_xyz[0]), 1.0)
+            img_scale_y = float(fiber_image_arr.shape[0]) / max(float(dims_xyz[1]), 1.0)
+            img_scale_z = 1.0
+        inv_width_scale = 1.0 / max(min(img_scale_x, img_scale_y), 1e-6)
         point_rows = []
         for fiber in sample.fibers:
             point_intensities = []
@@ -410,11 +458,14 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
             image_domain_widths = []
             for point in fiber.points:
                 if is_3d:
-                    coord = np.asarray([point.x_px, point.y_px, point.z_px], dtype=float)
+                    coord = np.asarray(
+                        [point.x_px * img_scale_x, point.y_px * img_scale_y, point.z_px * img_scale_z],
+                        dtype=float,
+                    )
                     zyx = np.clip(np.round(coord[::-1]).astype(int), 0, np.array(fiber_image_arr.shape) - 1)
                     intensity = float(fiber_image_arr[tuple(zyx)])
                 else:
-                    coord = np.asarray([point.x_px, point.y_px], dtype=float)
+                    coord = np.asarray([point.x_px * img_scale_x, point.y_px * img_scale_y], dtype=float)
                     yx = np.clip(np.round(coord[::-1]).astype(int), 0, np.array(fiber_image_arr.shape) - 1)
                     intensity = float(fiber_image_arr[tuple(yx)])
                 background_mean, _background_std = _sample_annulus(
@@ -432,11 +483,11 @@ def build_canonical_sample(source_fiber_image, image_id: str, sample_id: str, ce
                     point_contrasts.append(intensity - background_mean)
                 if image_dt is not None:
                     if is_3d:
-                        zyx = np.clip(np.round(np.asarray([point.z_px, point.y_px, point.x_px])).astype(int), 0, np.array(image_dt.shape) - 1)
-                        image_domain_widths.append(float(image_dt[tuple(zyx)]) * 2.0)
+                        zyx = np.clip(np.round(coord[::-1]).astype(int), 0, np.array(image_dt.shape) - 1)
+                        image_domain_widths.append(float(image_dt[tuple(zyx)]) * 2.0 * inv_width_scale)
                     else:
-                        yx = np.clip(np.round(np.asarray([point.y_px, point.x_px])).astype(int), 0, np.array(image_dt.shape) - 1)
-                        image_domain_widths.append(float(image_dt[tuple(yx)]) * 2.0)
+                        yx = np.clip(np.round(coord[::-1]).astype(int), 0, np.array(image_dt.shape) - 1)
+                        image_domain_widths.append(float(image_dt[tuple(yx)]) * 2.0 * inv_width_scale)
                 point_rows.append((
                     fiber.fiber_id,
                     point.point_index,
