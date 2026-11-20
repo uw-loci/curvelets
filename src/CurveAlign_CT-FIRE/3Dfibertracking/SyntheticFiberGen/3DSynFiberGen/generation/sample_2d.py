@@ -706,12 +706,12 @@ class FiberImage:
         model = str(params.noiseModel.get_value()).lower()
         output = np.asarray(np_image, dtype=np.float32).copy()
         if model == "poisson":
-            mean = float(params.noise.get_value())
-            noise = poisson(mean).rvs(output.size).reshape(output.shape)
+            mean = max(0.0, float(params.noise.get_value()))
+            noise = np.random.poisson(mean, size=output.shape).astype(np.float32)
             output = output + noise
         elif model == "gaussian":
             std = float(params.noiseStdDev.get_value())
-            noise = np.random.normal(0.0, std, size=output.shape)
+            noise = np.random.normal(0.0, std, size=output.shape).astype(np.float32)
             output = output + noise
         elif model == "salt-and-pepper":
             p = float(params.saltPepperProb.get_value())
@@ -719,13 +719,13 @@ class FiberImage:
             output[rnd < (p / 2.0)] = 0.0
             output[rnd > 1.0 - (p / 2.0)] = 255.0
         elif model == "speckle":
-            speckle = np.random.normal(1.0, 0.2, size=output.shape)
+            speckle = np.random.normal(1.0, 0.2, size=output.shape).astype(np.float32)
             output = output * speckle
         elif model == "poisson+gaussian":
-            mean = float(params.noise.get_value())
-            p_noise = poisson(mean).rvs(output.size).reshape(output.shape)
+            mean = max(0.0, float(params.noise.get_value()))
+            p_noise = np.random.poisson(mean, size=output.shape).astype(np.float32)
             g_std = float(params.noiseStdDev.get_value())
-            g_noise = np.random.normal(0.0, g_std, size=output.shape)
+            g_noise = np.random.normal(0.0, g_std, size=output.shape).astype(np.float32)
             output = output + p_noise + g_noise
         return np.clip(output, 0, 255).astype(np.uint8)
 

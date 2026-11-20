@@ -28,8 +28,8 @@ class ImageUtility3D(ImageUtility):
 
     @staticmethod
     def gaussian_blur_3d(image, radius):
-        input_array = np.array(image)
-        output_array = gaussian_filter(input_array, sigma=radius / 3.0)
+        input_array = np.asarray(image, dtype=np.float32)
+        output_array = gaussian_filter(input_array, sigma=float(radius))
         return output_array
 
     @staticmethod

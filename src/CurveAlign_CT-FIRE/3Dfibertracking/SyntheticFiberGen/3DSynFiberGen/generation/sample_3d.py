@@ -799,8 +799,11 @@ class FiberImage3D(FiberImage):
             output = draw_scale_bar_on_volume(output, params)
 
         if params.downSample.use:
-            step = max(1, int(round(1 / params.downSample.get_value())))
-            output = output[::step, ::step, ::step]
+            factor = float(params.downSample.get_value())
+            if 0.0 < factor < 1.0:
+                from scipy.ndimage import zoom
+                output = zoom(output, zoom=factor, order=0 if mask_mode else 1)
+                output = np.clip(output, 0, 255).astype(np.uint8)
 
         return output
 

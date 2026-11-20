@@ -118,6 +118,52 @@ class PostprocessAndPSF3DTest(unittest.TestCase):
         self.assertAlmostEqual(params.psfGaussianNA.get_value(), 1.4)
         self.assertAlmostEqual(params.psfPixelSizeZ.get_value(), 0.5)
 
+    def test_3d_blur_matches_2d_sigma_convention(self):
+        from scipy.ndimage import gaussian_filter
+        from postprocess.pipeline_3d import ImageUtility3D
+
+        vol = np.zeros((21, 21, 21), dtype=np.float32)
+        vol[10, 10, 10] = 200.0
+        blurred = ImageUtility3D.gaussian_blur_3d(vol, 2.5)
+        expected = gaussian_filter(vol, sigma=2.5)
+        np.testing.assert_allclose(blurred, expected, atol=1e-5)
+
+    def test_3d_downsample_uses_smooth_zoom_for_fractional_factors(self):
+        from fileio.params_io import DEFAULT_3D_PATH, load_params_3d_file
+        from generation.sample_3d import FiberImage3D
+
+        params = load_params_3d_file(str(DEFAULT_3D_PATH))
+        vol = np.zeros((64, 64, 64), dtype=np.uint8)
+        vol[31, 31, 10:54] = 200  # Thin 1-px line at odd coordinates (would be dropped by [::2])
+
+        params.downSample.use = True
+        params.downSample.value = 0.75
+        out75 = FiberImage3D.apply_postprocessing_3d(vol, params)
+        self.assertEqual(out75.shape, (48, 48, 48))
+        self.assertGreater(int(out75.max()), 0)
+
+        params.downSample.value = 0.5
+        out50 = FiberImage3D.apply_postprocessing_3d(vol, params)
+        self.assertEqual(out50.shape, (32, 32, 32))
+        self.assertGreater(int(out50.max()), 0)
+
+    def test_3d_poisson_and_poisson_gaussian_noise(self):
+        from fileio.params_io import DEFAULT_3D_PATH, load_params_3d_file
+        from generation.sample_3d import FiberImage3D
+
+        np.random.seed(7)
+        params = load_params_3d_file(str(DEFAULT_3D_PATH))
+        params.noiseModel.value = "Poisson+Gaussian"
+        params.noiseMean.use = True
+        params.noiseMean.value = 12.0
+        params.noiseStdDev.use = True
+        params.noiseStdDev.value = 4.0
+
+        vol = np.full((24, 24, 24), 80, dtype=np.uint8)
+        noisy = FiberImage3D.apply_postprocessing_3d(vol, params)
+        self.assertEqual(noisy.dtype, np.uint8)
+        self.assertAlmostEqual(float(noisy.mean()), 92.0, delta=1.5)
+
 
 if __name__ == "__main__":
     unittest.main()
