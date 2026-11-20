@@ -97,6 +97,9 @@ class Fiber:
         self.params = params
         self.points = []
         self.widths = []
+        self.orientations_xy = []
+        self.orientations_yz = []
+        self.orientations_xz = []
         self.abort_flag = False
         self.has_joint = False
         self.intensity = None
@@ -186,6 +189,8 @@ class Fiber:
         
     def bubble_smooth(self, passes, abort_check=None):
         deltas = MiscUtility.to_deltas(self.points)
+        if len(deltas) < 2:
+            return
         for _ in range(passes):
             _raise_if_aborted(abort_check)
             for j in range(len(deltas) - 1):
@@ -196,6 +201,8 @@ class Fiber:
         
     def bubble_smooth_3d(self, passes, abort_check=None):
         deltas = MiscUtility3D.to_deltas_3d(self.points)
+        if len(deltas) < 2:
+            return
         for _ in range(passes):
             _raise_if_aborted(abort_check)
             for j in range(len(deltas) - 1):
@@ -206,6 +213,8 @@ class Fiber:
 
     def swap_smooth(self, ratio, abort_check=None):
         deltas = MiscUtility.to_deltas(self.points)
+        if len(deltas) < 2:
+            return
         for iteration in range(ratio * len(deltas)):
             if iteration % 64 == 0:
                 _raise_if_aborted(abort_check)
@@ -216,6 +225,8 @@ class Fiber:
         
     def swap_smooth_3d(self, ratio, abort_check=None):
         deltas = MiscUtility3D.to_deltas_3d(self.points)
+        if len(deltas) < 2:
+            return
         for iteration in range(ratio * len(deltas)):
             if iteration % 64 == 0:
                 _raise_if_aborted(abort_check)
@@ -274,6 +285,12 @@ class Fiber:
             deltas[u], deltas[v] = deltas[v], deltas[u]
     
     @staticmethod
+    def _safe_angle_between(vec_a, vec_b) -> float:
+        if vec_a.is_zero() or vec_b.is_zero():
+            return 0.0
+        return vec_a.angle_with(vec_b)
+
+    @staticmethod
     def local_diff_sum(deltas, u, v):
         i1 = min(u, v)
         i2 = max(u, v)
@@ -282,13 +299,13 @@ class Fiber:
 
         sum_diff = 0.0
         if i1 > 0:
-            sum_diff += deltas[i1 - 1].angle_with(deltas[i1])
+            sum_diff += Fiber._safe_angle_between(deltas[i1 - 1], deltas[i1])
         if i1 < i2:
-            sum_diff += deltas[i1].angle_with(deltas[i1 + 1])
+            sum_diff += Fiber._safe_angle_between(deltas[i1], deltas[i1 + 1])
         if i1 < i2 - 1:
-            sum_diff += deltas[i2 - 1].angle_with(deltas[i2])
+            sum_diff += Fiber._safe_angle_between(deltas[i2 - 1], deltas[i2])
         if i2 < len(deltas) - 1:
-            sum_diff += deltas[i2].angle_with(deltas[i2 + 1])
+            sum_diff += Fiber._safe_angle_between(deltas[i2], deltas[i2 + 1])
         return sum_diff
 
     def to_dict(self):
@@ -311,4 +328,14 @@ class Fiber:
         fiber.points = points
         fiber.widths = widths
         fiber.intensity = fiber_dict.get("intensity", None)
+        if (
+            "orientations_xy" in fiber_dict
+            and "orientations_yz" in fiber_dict
+            and "orientations_xz" in fiber_dict
+        ):
+            fiber.orientations_xy = list(fiber_dict["orientations_xy"])
+            fiber.orientations_yz = list(fiber_dict["orientations_yz"])
+            fiber.orientations_xz = list(fiber_dict["orientations_xz"])
+        else:
+            fiber.calculate_orientations()
         return fiber
