@@ -8,7 +8,7 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 ## Active / Unfinished Tasks
 
 ### [3DSynFiberGen] Fix 3D Fiber Generation, Rendering, Postprocessing, Export & UI Issues
-- **Status**: `in-progress` (Phases 1–3 complete; starting Phase 4)
+- **Status**: `in-progress` (Phases 1–4 complete; starting Phase 5)
 - **Branch**: `3Dfiber_validation`
 - **Scope**: `src/CurveAlign_CT-FIRE/3Dfibertracking/SyntheticFiberGen/3DSynFiberGen/`
 - **Confirmed Design Decisions**:
@@ -16,8 +16,8 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
   2. 3D branching (`branchingProbability`): generative branching during fiber generation.
   3. 3D Match Real Data tab: gate/disable 2D-only CT-FIRE controls in 3D mode (like Stage 2 cGAN) and guard 3D viewer against 2D/RGB inputs.
   4. 3D blur convention (`blurRadius`): standardize to `sigma = value` (matching current 2D).
-- **Remaining Phases**: Phase 4 (Tasks 4.1–4.2), Phase 5, Phase 6, Phase 7.
-- **Exact Next Step**: Phase 4 — Task 4.1 (PSF UI sync, intensity preservation, stats tracking, and Richards-Wolf Debye weights + separable fast integration).
+- **Remaining Phases**: Phase 5 (Task 5.1), Phase 6, Phase 7.
+- **Exact Next Step**: Phase 5 — Task 5.1 (3D nematic tensor alignment, circular angle means, anisotropic physical units & OME-TIFF metadata, downsampled metric indexing, conditional validation rendering).
 
 ---
 
@@ -33,6 +33,20 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 > - **Verification**: <tests/commands run and outcome>
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
+
+### 2026-11-20 — `1aad290` 3dsynfibergen(postprocess): match 3D blur sigma to 2D, use zoom downsampling, optimize Poisson noise
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 4 (D4, D5, F5) — 3D blur used `sigma = radius / 3` (3x off from 2D), 3D `downSample` used integer striding (no-op for `0.75` and dropped thin fibers at `0.5`), and `scipy.stats.poisson.rvs()` allocated `int64` arrays.
+- **Summary**: Updated `ImageUtility3D.gaussian_blur_3d` in `postprocess/pipeline_3d.py` to `sigma = float(radius)`; switched 3D downsampling in `generation/sample_3d.py` to `scipy.ndimage.zoom` (`order=0` masks / `order=1` volumes); switched noise generation in `generation/sample_2d.py` to `np.random.poisson` + `float32`; added tests in `tests/unit/test_3d_postprocess_psf.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_postprocess_psf.py -v` — 5 passed, 1 skipped (napari).
+- **Follow-up**: Phase 4 complete. Proceeding to Phase 5 (3D metrics & export).
+
+### 2026-11-20 — `322e33f` 3dsynfibergen(psf): sync UI PSF params, preserve intensity scale, fix Richards-Wolf weights and speed
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 4 (D1–D3) — `_update_fiber_params_from_ui()` ignored all PSF controls, `PSFManager.apply()` rescaled intensities to `[0, 255]` and never populated `last_psf_stats`, and `generate_psf_vectorial()` used wrong Debye weights (`1+cos` on all three integrals) and took 6.35s on a 4D array.
+- **Summary**: Added full PSF UI parameter syncing in `app/controllers/export.py`; updated `postprocess/psf.py` to preserve intensity scale, support `return_float=True`, propagate `abort_check`, and record `set_last_psf_stats()`; rewrote `generate_psf_vectorial()` in `postprocess/psf_kernels.py` with exact Richards-Wolf weights (`1+cos`, `sin`, `1-cos`) and separable Simpson matrix multiplication (>50x faster); added `tests/unit/test_3d_postprocess_psf.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_postprocess_psf.py -v` — 2 passed, 1 skipped (napari).
+- **Follow-up**: Complete Task 4.2 (blur parity, smooth 3D downsampling, Poisson noise optimization).
 
 ### 2026-11-20 — `6f62b2b` 3dsynfibergen(memory): make FiberImage3D.image lazy and upgrade 3D scale bar
 - **Branch**: `3Dfiber_validation`
