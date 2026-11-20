@@ -8,7 +8,7 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 ## Active / Unfinished Tasks
 
 ### [3DSynFiberGen] Fix 3D Fiber Generation, Rendering, Postprocessing, Export & UI Issues
-- **Status**: `in-progress` (Phases 1–4 complete; starting Phase 5)
+- **Status**: `in-progress` (Phases 1–5 complete; starting Phase 6)
 - **Branch**: `3Dfiber_validation`
 - **Scope**: `src/CurveAlign_CT-FIRE/3Dfibertracking/SyntheticFiberGen/3DSynFiberGen/`
 - **Confirmed Design Decisions**:
@@ -16,8 +16,8 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
   2. 3D branching (`branchingProbability`): generative branching during fiber generation.
   3. 3D Match Real Data tab: gate/disable 2D-only CT-FIRE controls in 3D mode (like Stage 2 cGAN) and guard 3D viewer against 2D/RGB inputs.
   4. 3D blur convention (`blurRadius`): standardize to `sigma = value` (matching current 2D).
-- **Remaining Phases**: Phase 5 (Task 5.1), Phase 6, Phase 7.
-- **Exact Next Step**: Phase 5 — Task 5.1 (3D nematic tensor alignment, circular angle means, anisotropic physical units & OME-TIFF metadata, downsampled metric indexing, conditional validation rendering).
+- **Remaining Phases**: Phase 6 (Tasks 6.1–6.2), Phase 7 (full regression sweep).
+- **Exact Next Step**: Phase 6 — Task 6.1 (gate 2D-only Match Real Data controls in 3D mode and guard 3D viewer).
 
 ---
 
@@ -33,6 +33,20 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 > - **Verification**: <tests/commands run and outcome>
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
+
+### 2026-11-20 — `1f32105` 3dsynfibergen(export): fix 3D nematic tensor alignment, anisotropic units, OME-TIFF spacing, and validation rendering
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 5 (E1–E5) — `_global_alignment_score` canceled antiparallel 3D fibers to `0.0`, orientation means used non-circular arithmetic mean, physical 3D lengths/curvatures ignored anisotropic `voxel_size_z_um`, OME-TIFF omitted `PhysicalSize*`, downsampled image sampling used unscaled coordinates, validation metrics rendered disabled volumes, and `FiberImage3D.to_csv_data` lacked Z endpoints and 3D alignment.
+- **Summary**: Switched `_global_alignment_score` in `export/_builder_utils.py` to 3x3 orientation tensor nematic order $S$; added `_axial_circular_mean_deg` and 3D `scale`-aware `_infer_units`; updated `export/sample_builders.py` for anisotropic physical lengths/curvatures and downsampled coordinate scaling; added `PhysicalSizeX/Y/Z` OME-TIFF metadata in `export/writers.py`; guarded disabled volume rendering and added `Start Z`/`End Z` + 3D tensor alignment in `generation/sample_3d.py`; expanded `tests/unit/test_3d_export_metrics.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_export_metrics.py tests/unit/test_3d_generation_math.py tests/smoke/test_export_package.py -v` — 11/11 passed.
+- **Follow-up**: Phase 5 complete. Proceeding to Phase 6 (3D UI gating, Napari UX, and caching/threading).
+
+### 2026-11-20 — `5232af6` 3dsynfibergen(geometry): keep straightness=1.0 fibers strictly straight regardless of minAngleChange
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Follow-up bug caught by Phase 5 tests — `Fiber.Params` defaulted `min_angle_change=15`, causing `generate_endpoint_constrained_curve_3d()` to bend `straightness=1.0` fibers slightly.
+- **Summary**: Short-circuited `generate_endpoint_constrained_curve_3d()` in `core/rng.py` to return an exact straight line whenever `straightness >= 0.9999`.
+- **Verification**: `python -m unittest tests/unit/test_3d_export_metrics.py tests/unit/test_3d_generation_math.py -v` — 10/10 passed.
+- **Follow-up**: None.
 
 ### 2026-11-20 — `1aad290` 3dsynfibergen(postprocess): match 3D blur sigma to 2D, use zoom downsampling, optimize Poisson noise
 - **Branch**: `3Dfiber_validation`
