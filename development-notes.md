@@ -8,24 +8,16 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 ## Active / Unfinished Tasks
 
 ### [3DSynFiberGen] Fix 3D Fiber Generation, Rendering, Postprocessing, Export & UI Issues
-- **Status**: `awaiting-decision` (audit & 7-phase plan completed; no code edits yet)
+- **Status**: `in-progress` (Phase 1 complete; starting Phase 2)
 - **Branch**: `3Dfiber_validation`
 - **Scope**: `src/CurveAlign_CT-FIRE/3Dfibertracking/SyntheticFiberGen/3DSynFiberGen/`
-- **Confirmed Issues Summary**:
-  - **Phase 1 (Crashes & Params)**: `_sample_annulus` negative-dimension crash on out-of-bounds/downsampled 3D export (`export/_builder_utils.py:127`); `meanDirection` rejects negative components while `alignment3D` is unvalidated (`generation/sample_3d.py:250-265`); double smoothing & double `apply_topology_3d()` in `_build_render_fiber_image()` (`app/controllers/export.py:132-156`); `Fiber.from_dict()` missing `orientations_*` (`generation/fiber.py:306`); zero-delta crashes in 3D smoothing; piecewise-linear div-by-zero (`core/distributions.py:255`).
-  - **Phase 2 (3D Geometry & Topology)**: `generate_endpoint_constrained_curve_3d()` produces straight needles (`~0.9991` vs requested `0.94-0.99`), ignores `minAngleChange`, cancels `curvature`/`maxAngleChange` via capped binary search (`high_scale=4.0`); `sample_oriented_direction()` severely over-aligns (`alignment3D=0.5` -> nematic `S=0.946`); `apply_topology_3d()` rarely connects in sparse volumes and kinks 2-point/neighbor segments.
-  - **Phase 3 (3D Rasterization & Memory)**: single-fiber segment overlap doubles intensity at vertices (`[100, 200]`); non-monotonic width discontinuity at `2.5 px` (`2.4 px` -> 5 voxels vs `2.6 px` -> 1 voxel); `np.indices()` memory explosion; eager `(D,H,W)` zero allocation in `FiberImage3D.__init__()` bloating IPC; hardcoded 1-slice 3D scale bar.
-  - **Phase 4 (Postprocess & PSF)**: `_update_fiber_params_from_ui()` omits all PSF fields; `PSFManager.apply()` rescales intensities to `[0, 255]` and never calls `set_last_psf_stats()`; Richards-Wolf Debye weights & voxel-scale mismatch in `psf_kernels.py`; 3D blur sigma (`radius/3`) differs 3x from 2D; 3D `downSample` uses integer striding (`0.75` is a no-op); `scipy.stats.poisson.rvs` `int64` memory overhead.
-  - **Phase 5 (Metrics & Export)**: `_global_alignment_score()` cancels antiparallel axial 3D fibers to `0.0`; arithmetic mean of `atan2` angles; anisotropic `voxel_size_z_um` ignored in `s_um`/`contour_length_um` & OME-TIFF metadata; validation metrics force rendering disabled outputs; O(N^2*S^2) topology/contact loops; `FiberImage3D.to_csv_data()` mixes 2D/3D metrics.
-  - **Phase 6 (3D UI, Napari & Async)**: 3D Match Real Data controls un-gated (crashes / 2D-as-3D RGB preview); synchronous 3D render + 6.35s vectorial PSF on Qt main thread; broken render cache + double redraw on `preview_3d_view_combo`; camera reset on every redraw; `toggle_mode()` discards unsaved UI edits; 3D joints hidden.
-  - **Phase 7 (Tests)**: headless unit/regression tests covering all 6 phases above.
-- **Open Design Decisions (waiting on user input before Phase 1 starts)**:
-  1. `alignment3D` calibration: map `[0, 1]` to 3D nematic order parameter $S = \frac{1}{2}(3\langle\cos^2\theta\rangle - 1)$ *(recommended)* vs $\langle|\cos\theta|\rangle$.
-  2. 3D branching (`branchingProbability`): generative branching during fiber generation *(recommended)* vs improved post-hoc endpoint snapping.
-  3. 3D Match Real Data tab: gate/disable 2D-only CT-FIRE controls in 3D *(recommended)*, and optionally allow loading 3D TIFF stacks as `"Input Image"`.
-  4. Blur convention (`blur` vs `blurRadius`): standardize 3D to `sigma = value` (matching 2D) vs keep `sigma = value / 3.0`.
-- **Files Modified So Far**: none yet (agent setup committed in `2fd2a35`).
-- **Exact Next Step**: Confirm the 4 design decisions with the user, then execute Phase 1 (one atomic commit per issue/task, logging each commit below).
+- **Confirmed Design Decisions**:
+  1. `alignment3D` calibration: map `[0, 1]` directly to 3D nematic order parameter $S = \frac{1}{2}(3\langle\cos^2\theta\rangle - 1)$.
+  2. 3D branching (`branchingProbability`): generative branching during fiber generation.
+  3. 3D Match Real Data tab: gate/disable 2D-only CT-FIRE controls in 3D mode (like Stage 2 cGAN) and guard 3D viewer against 2D/RGB inputs.
+  4. 3D blur convention (`blurRadius`): standardize to `sigma = value` (matching current 2D).
+- **Remaining Phases**: Phase 2 (Tasks 2.1–2.3), Phase 3, Phase 4, Phase 5, Phase 6, Phase 7.
+- **Exact Next Step**: Phase 2 — Task 2.1 (calibrated 3D Dimroth-Watson axial alignment + consistent single/batch RNG seeding).
 
 ---
 
@@ -41,6 +33,41 @@ All agents must keep this file updated per [`AGENTS.md`](./AGENTS.md).
 > - **Verification**: <tests/commands run and outcome>
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
+
+### 2026-11-20 — `8887cf8` 3dsynfibergen(distributions): guard flat piecewise-linear segments against div-by-zero
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 1 (A7) — `PiecewiseLinear.sample()` divided by zero (`2 * a`) when a segment was flat (`y1 == y2`), producing `nan`/`inf`.
+- **Summary**: Added linear fallback for `abs(a) < 1e-12`, guarded single-point/zero-width/zero-integral cases in `core/distributions.py`, and added unit tests in `tests/unit/test_distributions.py`.
+- **Verification**: Full suite `python -m unittest discover -s tests -p "test_*.py" -v` — 20 tests run, 18 passed, 2 skipped (PyQt6).
+- **Follow-up**: Phase 1 complete. Proceeding to Phase 2.
+
+### 2026-11-20 — `75eb040` 3dsynfibergen(fiber): fix from_dict orientations and zero-delta smoothing guards
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 1 (A5–A6) — `Fiber.from_dict()` left `orientations_*` undefined (crashing `to_dict()`), and 3D smoothing raised `ValueError` on zero-length or empty segment deltas.
+- **Summary**: Initialized `orientations_*` in `Fiber.__init__`, restored/recomputed orientations in `Fiber.from_dict()`, guarded `local_diff_sum()` against zero-length vectors, guarded bubble/swap smoothing when `len(deltas) < 2` in `generation/fiber.py`, and added unit tests in `tests/unit/test_3d_generation_math.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_generation_math.py -v` — 2/2 passed.
+- **Follow-up**: None.
+
+### 2026-11-20 — `697a4dd` 3dsynfibergen(smoothing): preserve raw fibers to prevent double smoothing and topology re-snap
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 1 (A4) — `_build_render_fiber_image()` re-applied smoothing (quadrupling spline points a second time) and `apply_topology_3d()` on already-smoothed fibers.
+- **Summary**: Saved pre-smoothing `raw_fibers` (and `raw_topology_links`/`raw_joint_points` in 3D) in `sample_2d.py`, `joints_2d.py`, and `sample_3d.py`; updated `generation.py` to snapshot `raw_fibers` and `export.py` to skip re-smoothing/re-attaching when UI smoothing signature is unchanged; added regression test in `tests/unit/test_3d_topology.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_topology.py tests/smoke/test_generate_2d.py tests/smoke/test_generate_3d.py -v` — 3/3 passed.
+- **Follow-up**: Phase 6 will also reuse cached 3D rendered volumes when only view/overlay settings change.
+
+### 2026-11-20 — `35ada6a` 3dsynfibergen(params): fix 3D meanDirection/alignment3D validation and default parity
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 1 (A3) — `meanDirection` rejected negative/unnormalized 3D vectors while accepting `[0, 0, 0]`, `alignment3D` was unvalidated, `minAngleChange <= maxAngleChange` and `downSample <= 1.0` were unchecked, and defaults disagreed across `3d.json`, `FiberImage3D.Params`, and `ImageCollection3D.Params`.
+- **Summary**: Updated `FiberImage3D.Params.__init__` (`imageDepth=256`) and `verify()` in `generation/sample_3d.py`, removed conflicting angle overrides in `ImageCollection3D.Params.__init__` (`generation/collections.py`), and added unit tests in `tests/unit/test_3d_params.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_params.py tests/smoke/test_generate_3d.py -v` — 5/5 passed.
+- **Follow-up**: None.
+
+### 2026-11-20 — `358f136` 3dsynfibergen(export): guard _sample_annulus against out-of-bounds coordinates
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Phase 1 (A1) — 3D export crashed with `ValueError: negative dimensions are not allowed` in `_sample_annulus` when fiber points fell > `far_radius` outside volume bounds.
+- **Summary**: Added early empty-bounds guard (`min > max -> (nan, nan)`) for both 2D and 3D branches in `export/_builder_utils.py`, replaced `np.indices` with broadcasted 1D `np.arange` ranges, and added regression tests in `tests/unit/test_3d_export_metrics.py`.
+- **Verification**: `python -m unittest tests/unit/test_3d_export_metrics.py -v` — 2/2 passed.
+- **Follow-up**: Phase 5 will add downsampled coordinate scaling and anisotropic physical unit fixes to `sample_builders.py`.
 
 ### 2026-11-20 — `2fd2a35` chore(agents): add cross-agent instructions, dev notes log, and session hooks
 - **Branch**: `3Dfiber_validation`
