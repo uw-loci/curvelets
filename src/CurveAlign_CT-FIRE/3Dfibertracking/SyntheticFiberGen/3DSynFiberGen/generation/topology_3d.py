@@ -80,40 +80,33 @@ def _attach_endpoint_to_segment_3d(fiber, endpoint_index, joint_point, segment_s
     if len(fiber.points) < 2:
         return
 
-    tangent = segment_end.subtract(segment_start)
-    if tangent.is_zero():
-        return
-    tangent = tangent.normalize()
-
-    if endpoint_index == 0:
-        neighbor_index = 1
-        old_direction = fiber.points[neighbor_index].subtract(fiber.points[0])
-    else:
-        neighbor_index = len(fiber.points) - 2
-        old_direction = fiber.points[-1].subtract(fiber.points[neighbor_index])
-
-    if old_direction.is_zero():
-        old_direction = tangent
-    else:
-        old_direction = old_direction.normalize()
-
-    if tangent.dot_product(old_direction) < 0:
-        tangent = tangent.scalar_multiply(-1.0)
-
-    blended_direction = tangent.scalar_multiply(0.6).add(old_direction.scalar_multiply(0.4))
-    if blended_direction.is_zero():
-        blended_direction = tangent
-    else:
-        blended_direction = blended_direction.normalize()
-
-    segment_length = fiber.points[neighbor_index].subtract(fiber.points[endpoint_index]).length()
-    segment_length = max(0.5, segment_length)
-
+    old_endpoint = fiber.points[endpoint_index]
+    shift = Vector(
+        joint_point.x - old_endpoint.x,
+        joint_point.y - old_endpoint.y,
+        joint_point.z - old_endpoint.z,
+    )
     fiber.points[endpoint_index] = Vector(joint_point.x, joint_point.y, joint_point.z)
-    if endpoint_index == 0:
-        fiber.points[neighbor_index] = joint_point.add(blended_direction.scalar_multiply(segment_length))
-    else:
-        fiber.points[neighbor_index] = joint_point.subtract(blended_direction.scalar_multiply(segment_length))
+
+    # For 2-point fibers, only snap the chosen endpoint so the opposite endpoint is preserved.
+    if len(fiber.points) == 2:
+        return
+
+    # Smoothly distribute the attachment shift across up to 2 adjacent interior vertices
+    # (never touching the opposite endpoint) to avoid sharp kinks.
+    weights = (0.45, 0.15)
+    step = 1 if endpoint_index == 0 else -1
+    opposite_endpoint = len(fiber.points) - 1 if endpoint_index == 0 else 0
+    for offset, weight in enumerate(weights, start=1):
+        idx = endpoint_index + step * offset
+        if idx <= 0 or idx >= len(fiber.points) - 1 or idx == opposite_endpoint:
+            break
+        pt = fiber.points[idx]
+        fiber.points[idx] = Vector(
+            pt.x + shift.x * weight,
+            pt.y + shift.y * weight,
+            pt.z + shift.z * weight,
+        )
 
 
 def apply_topology_3d(sample, abort_check=None):
@@ -236,37 +229,79 @@ def build_geometric_contact_edges_3d(sample, contact_radius=None, abort_check=No
         )
     contact_radius = max(float(contact_radius), 1e-6)
 
-    edge_pairs = set()
-    for left_idx, left_fiber in enumerate(sample.fibers):
-        if left_idx % 4 == 0:
+    seg_starts = []
+    seg_ends = []
+    seg_fiber_ids = []
+    seg_midpoints = []
+    seg_half_lens = []
+
+    for fiber_idx, fiber in enumerate(sample.fibers):
+        if fiber_idx % 8 == 0:
             _raise_if_aborted(abort_check)
-        left_points = getattr(left_fiber, 'points', [])
-        if len(left_points) < 2:
+        points = getattr(fiber, 'points', [])
+        if len(points) < 2:
             continue
-        for right_idx in range(left_idx + 1, len(sample.fibers)):
+        pts_arr = np.array([[p.x, p.y, p.z] for p in points], dtype=float)
+        starts = pts_arr[:-1]
+        ends = pts_arr[1:]
+        mids = 0.5 * (starts + ends)
+        half_lens = 0.5 * np.linalg.norm(ends - starts, axis=1)
+        for seg_i in range(len(starts)):
+            seg_starts.append(points[seg_i])
+            seg_ends.append(points[seg_i + 1])
+            seg_fiber_ids.append(fiber_idx)
+            seg_midpoints.append(mids[seg_i])
+            seg_half_lens.append(float(half_lens[seg_i]))
+
+    if len(seg_midpoints) < 2:
+        return []
+
+    mid_arr = np.asarray(seg_midpoints, dtype=float)
+    half_len_arr = np.asarray(seg_half_lens, dtype=float)
+    starts_arr = np.array([[p.x, p.y, p.z] for p in seg_starts], dtype=float)
+    ends_arr = np.array([[p.x, p.y, p.z] for p in seg_ends], dtype=float)
+    aabb_min = np.minimum(starts_arr, ends_arr)
+    aabb_max = np.maximum(starts_arr, ends_arr)
+    max_half_len = float(np.max(half_len_arr))
+
+    edge_pairs: set[tuple[int, int]] = set()
+    try:
+        from scipy.spatial import cKDTree
+
+        tree = cKDTree(mid_arr)
+        search_radius = 2.0 * max_half_len + contact_radius + 1e-6
+        candidate_pairs = tree.query_pairs(r=search_radius)
+    except Exception:
+        candidate_pairs = [
+            (i, j)
+            for i in range(len(seg_starts))
+            for j in range(i + 1, len(seg_starts))
+        ]
+
+    for pair_idx, (i, j) in enumerate(candidate_pairs):
+        if pair_idx % 256 == 0:
             _raise_if_aborted(abort_check)
-            right_fiber = sample.fibers[right_idx]
-            right_points = getattr(right_fiber, 'points', [])
-            if len(right_points) < 2:
-                continue
-            found_contact = False
-            for left_seg_idx in range(len(left_points) - 1):
-                if left_seg_idx % 32 == 0:
-                    _raise_if_aborted(abort_check)
-                left_start = left_points[left_seg_idx]
-                left_end = left_points[left_seg_idx + 1]
-                for right_seg_idx in range(len(right_points) - 1):
-                    if right_seg_idx % 32 == 0:
-                        _raise_if_aborted(abort_check)
-                    right_start = right_points[right_seg_idx]
-                    right_end = right_points[right_seg_idx + 1]
-                    distance = segment_segment_distance_3d(left_start, left_end, right_start, right_end)
-                    if distance <= contact_radius:
-                        edge_pairs.add((left_idx, right_idx))
-                        found_contact = True
-                        break
-                if found_contact:
-                    break
+        fi = seg_fiber_ids[i]
+        fj = seg_fiber_ids[j]
+        if fi == fj:
+            continue
+        edge = (fi, fj) if fi < fj else (fj, fi)
+        if edge in edge_pairs:
+            continue
+        # Fast AABB overlap pre-filter before exact segment-segment distance
+        if (
+            aabb_min[i, 0] - contact_radius > aabb_max[j, 0]
+            or aabb_min[j, 0] - contact_radius > aabb_max[i, 0]
+            or aabb_min[i, 1] - contact_radius > aabb_max[j, 1]
+            or aabb_min[j, 1] - contact_radius > aabb_max[i, 1]
+            or aabb_min[i, 2] - contact_radius > aabb_max[j, 2]
+            or aabb_min[j, 2] - contact_radius > aabb_max[i, 2]
+        ):
+            continue
+        distance = segment_segment_distance_3d(seg_starts[i], seg_ends[i], seg_starts[j], seg_ends[j])
+        if distance <= contact_radius:
+            edge_pairs.add(edge)
+
     return sorted(edge_pairs)
 
 

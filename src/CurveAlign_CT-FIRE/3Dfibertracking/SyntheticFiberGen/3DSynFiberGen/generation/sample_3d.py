@@ -333,8 +333,11 @@ class FiberImage3D(FiberImage):
         return segment_segment_distance_3d(p0, p1, q0, q1)
 
     def _add_joint_point_unique_3d(self, point):
-        # Kept as a compatibility no-op wrapper; topology logic now owns uniqueness.
-        if point not in self.joint_points:
+        key = tuple(int(round(coord * 4.0)) for coord in (point.x, point.y, point.z))
+        if not hasattr(self, "_joint_point_keys_3d"):
+            self._joint_point_keys_3d = set()
+        if key not in self._joint_point_keys_3d:
+            self._joint_point_keys_3d.add(key)
             self.joint_points.append(point)
 
     def _attach_endpoint_to_segment_3d(self, fiber, endpoint_index, joint_point, segment_start, segment_end):
@@ -582,9 +585,74 @@ class FiberImage3D(FiberImage):
             for _ in range(self.params.nFibers.get_value())
         ]
 
+    def _sample_branch_attachment_3d(self, direction, end_distance):
+        """Choose a parent fiber interior point for generative 3D branching and orient
+        the daughter fiber so it fits cleanly inside the volume bounds."""
+        if not self.fibers:
+            return None
+        parent_idx = int(np.random.randint(0, len(self.fibers)))
+        parent = self.fibers[parent_idx]
+        if len(parent.points) < 2:
+            return None
+
+        n_parent_segs = len(parent.points) - 1
+        seg_idx = int(np.random.randint(0, n_parent_segs))
+        t_val = float(np.random.uniform(0.15, 0.85))
+        p0 = parent.points[seg_idx]
+        p1 = parent.points[seg_idx + 1]
+        origin = Vector(
+            p0.x + t_val * (p1.x - p0.x),
+            p0.y + t_val * (p1.y - p0.y),
+            p0.z + t_val * (p1.z - p0.z),
+        )
+
+        buf = max(0.0, float(self.params.imageBuffer.get_value()))
+        w = float(self.params.imageWidth.get_value())
+        h = float(self.params.imageHeight.get_value())
+        d = float(self.params.imageDepth.get_value())
+        lo = np.array([min(buf, max(0.0, w - 1.0)), min(buf, max(0.0, h - 1.0)), min(buf, max(0.0, d - 1.0))], dtype=float)
+        hi = np.array([max(lo[0], w - 1.0 - buf), max(lo[1], h - 1.0 - buf), max(lo[2], d - 1.0 - buf)], dtype=float)
+
+        origin_arr = origin.to_array()
+        unit_dir = direction.normalize().to_array()
+
+        def _max_distance_in_box(dir_arr):
+            max_t = float(end_distance)
+            for axis in range(3):
+                if abs(dir_arr[axis]) <= 1e-8:
+                    continue
+                bound = hi[axis] if dir_arr[axis] > 0 else lo[axis]
+                avail = (bound - origin_arr[axis]) / dir_arr[axis]
+                if avail < max_t:
+                    max_t = avail
+            return max(0.0, max_t)
+
+        dist_pos = _max_distance_in_box(unit_dir)
+        dist_neg = _max_distance_in_box(-unit_dir)
+        if dist_neg > dist_pos:
+            unit_dir = -unit_dir
+            avail_dist = dist_neg
+        else:
+            avail_dist = dist_pos
+
+        chosen_dist = max(float(self.params.segmentLength.get_value()), min(float(end_distance), avail_dist)) if avail_dist > 1e-3 else float(end_distance)
+        end_pt = Vector(*(origin_arr + unit_dir * chosen_dist))
+        return parent_idx, seg_idx, origin, end_pt, chosen_dist
+
     def generate_fibers_3d(self, abort_check=None):
         start_time = time.perf_counter()
+        self.fibers = []
+        self.topology_links = []
+        self.joint_points = []
+        self._joint_point_keys_3d = set()
+
         directions = self.generate_directions_3d()
+        branch_prob = float(np.clip(self.params.branchingProbability.get_value(), 0.0, 1.0))
+        volume_bounds = (
+            self.params.imageWidth.get_value(),
+            self.params.imageHeight.get_value(),
+            self.params.imageDepth.get_value(),
+        )
 
         for direction_index, direction in enumerate(directions):
             if direction_index % 4 == 0:
@@ -602,23 +670,48 @@ class FiberImage3D(FiberImage):
             fiber_params.start_width = self.params.width.sample()
 
             end_distance = fiber_params.n_segments * fiber_params.segment_length * fiber_params.straightness
-            fiber_params.start = self.find_fiber_start_3d(end_distance, direction)
-            fiber_params.end = fiber_params.start.add(direction.scalar_multiply(end_distance))
+            branch_info = None
+            if branch_prob > 0.0 and len(self.fibers) > 0 and float(np.random.uniform()) < branch_prob:
+                branch_info = self._sample_branch_attachment_3d(direction, end_distance)
+
+            if branch_info is not None:
+                parent_idx, parent_seg_idx, origin, end_pt, chosen_dist = branch_info
+                fiber_params.n_segments = max(
+                    1,
+                    round(chosen_dist / max(fiber_params.segment_length * max(fiber_params.straightness, 0.05), 1e-6)),
+                )
+                fiber_params.start = origin
+                fiber_params.end = end_pt
+            else:
+                fiber_params.start = self.find_fiber_start_3d(end_distance, direction)
+                fiber_params.end = fiber_params.start.add(direction.scalar_multiply(end_distance))
 
             fiber = Fiber(fiber_params)
-            volume_bounds = (
-                self.params.imageWidth.get_value(),
-                self.params.imageHeight.get_value(),
-                self.params.imageDepth.get_value(),
-            )
             fiber.generate_3d(abort_check=abort_check, volume_bounds=volume_bounds)
             if hasattr(self.params, "intensity"):
                 fiber.intensity = self.params.intensity.sample()
+            fiber_idx = len(self.fibers)
             self.fibers.append(fiber)
+
+            if branch_info is not None:
+                parent_idx, parent_seg_idx, origin, _, _ = branch_info
+                fiber.has_joint = True
+                self.fibers[parent_idx].has_joint = True
+                self._add_joint_point_unique_3d(origin)
+                self.topology_links.append({
+                    'fiber_id': fiber_idx,
+                    'connected_fiber_id': parent_idx,
+                    'segment_index': parent_seg_idx,
+                    'x': origin.x,
+                    'y': origin.y,
+                    'z': origin.z,
+                })
+
         self.raw_fibers = deepcopy(self.fibers)
         self.raw_topology_links = deepcopy(self.topology_links)
         self.raw_joint_points = deepcopy(self.joint_points)
         self.mark_geometry_dirty()
+        self.joints_dirty = False
         self.validation_metrics = {}
         self.record_timing("generate_fibers_3d_seconds", time.perf_counter() - start_time)
 
@@ -633,7 +726,9 @@ class FiberImage3D(FiberImage):
                 fiber.swap_smooth_3d(self.params.swap.get_value(), abort_check=abort_check)
             if self.params.spline.use:
                 fiber.spline_smooth(self.params.spline.get_value(), abort_check=abort_check)
-        self.apply_topology_3d(abort_check=abort_check)
+        # Keep generative branch links intact; only run post-hoc snapping if none were generated.
+        if not self.topology_links:
+            self.apply_topology_3d(abort_check=abort_check)
         for fiber in self.fibers:
             fiber.calculate_orientations()
         self.joints_dirty = False
