@@ -35,6 +35,13 @@ Minor sub-items from the `3DSynFiberGen` 3D audit intentionally left untouched o
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
 
+### 2026-12-01 — `589bbe4` 3dsynfibergen(ui): move Image Dimensions to top of Structure tab
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: `Image Dimensions` (`Image width`, `Image height`, `Image depth`, `Image buffer`) are generation-time controls that require clicking `Generate...`, so placing them in the `Outputs` subtab next to live render toggles caused confusion.
+- **Summary**: Moved the `Image Dimensions` `QGroupBox` from `build_outputs_tab()` to the top of `build_structure_tab()` (above `Values`) in `app/ui_sections/create_structure.py` while keeping all widget attributes and other controls unchanged; updated the UI location in `docs/3d_generation_guide.md`.
+- **Verification**: `py_compile` + `python -m unittest tests/unit/test_signal_bindings.py -v` — passed.
+- **Follow-up**: None.
+
 ### 2026-12-01 — `38a2ba6` docs(3dsynfibergen): use fiber-level end-to-end terminology instead of chord
 - **Branch**: `3Dfiber_validation`
 - **Issue / Task**: Replace geometry jargon ("chord") with clearer fiber-analysis terminology ("fiber-level" / "end-to-end fiber vector") in the 3D guide and recovery test.
