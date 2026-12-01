@@ -35,6 +35,13 @@ Minor sub-items from the `3DSynFiberGen` 3D audit intentionally left untouched o
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
 
+### 2026-12-01 — `aa521df` 3dsynfibergen(ui): add 3D meanDirection tips, info button, flexible vector parsing, and docs
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Improve UX and guidance for defining 3D `Mean direction` under `Create Structure → Structure` and eliminate bracket/whitespace parse failures.
+- **Summary**: Updated `core/params.py` (`Param.parse`) to trim whitespace and accept `[x, y, z]`, `(x, y, z)`, plain `x, y, z`, or space-separated bracketed vectors; updated `app/ui_sections/create_structure.py` (`Mean direction [x, y, z]:` label, placeholder, tooltips on `Mean direction` and `Alignment 3D`, and `?` info button); toggled `mean_direction_info_button` visibility in `app/main_window.py`; updated `meanDirection` hint in `generation/sample_3d.py`; expanded `docs/3d_generation_guide.md` with direction examples and volume-dimension clarifications; added unit tests in `tests/unit/test_3d_params.py`.
+- **Verification**: `py_compile` + `python -m unittest tests/unit/test_3d_params.py tests/unit/test_signal_bindings.py tests/smoke/test_params_roundtrip.py -v` — 7/7 passed.
+- **Follow-up**: None.
+
 ### 2026-12-01 — `fb5f037` docs(3dsynfibergen): add 3D fiber generation algorithm and usage guide
 - **Branch**: `3Dfiber_validation`
 - **Issue / Task**: Document the 3D fiber generation algorithm, 2D vs. 3D comparison, Z-slice/batch parameters, running instructions, and exported result review workflow.
