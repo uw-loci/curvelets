@@ -57,7 +57,43 @@ For each 3D sample in a batch:
 
 ---
 
-## 4. Running the 3D Fiber Generator
+## 4. Environment Setup
+
+Python **3.10–3.12** is recommended for the interactive `PyQt6` + `napari` GUI.
+
+### Conda / Miniconda (Recommended on Windows)
+
+```powershell
+cd src\CurveAlign_CT-FIRE\3Dfibertracking\SyntheticFiberGen\3DSynFiberGen
+conda env create -f environment.yml
+conda activate synfibergen3d
+```
+
+*(Alternatively: `conda create -n synfibergen3d python=3.11 -y`, `conda activate synfibergen3d`, then `pip install -e ".[gui]"`.)*
+
+### Standard Python `venv`
+
+```powershell
+cd src\CurveAlign_CT-FIRE\3Dfibertracking\SyntheticFiberGen\3DSynFiberGen
+py -3.11 -m venv .venv-gui
+.\.venv-gui\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[gui]"
+```
+
+- **Headless-only 3D generation (no GUI)**: `pip install -e .`
+- **Optional extras**: `pip install -e ".[gui,realism]"` (PyTorch Stage-2 2D realism) or `pip install -e ".[gui,dev]"` (`ruff`, `pylint`).
+- **Coexisting with MSYS2 `ctfire_py`**: Keep `.venv/` for `setup_ucrt64_env.sh` if you run the 2D CT-FIRE extractor subprocess, and use `synfibergen3d` or `.venv-gui/` for the main GUI app.
+
+Verify the environment:
+
+```powershell
+python -c "import numpy, scipy, tifffile, PyQt6, napari; print('Environment OK')"
+```
+
+---
+
+## 5. Running the 3D Fiber Generator
 
 ### Interactive GUI (Requires `PyQt6` + `napari`)
 
@@ -106,7 +142,7 @@ ExportRunner3D().write_results(col, 'output_3d')
 
 ---
 
-## 5. Reviewing Exported Results
+## 6. Reviewing Exported Results
 
 Exports are written to `output_3d/save_YYYY-MM-DD_HH-MM-SS/3d_sample_000/` (or your chosen folder):
 
