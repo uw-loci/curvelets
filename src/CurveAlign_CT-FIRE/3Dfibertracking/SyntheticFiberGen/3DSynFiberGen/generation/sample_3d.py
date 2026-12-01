@@ -39,7 +39,11 @@ class FiberImage3D(FiberImage):
             self.imageDepth = Param(value=256, name="image depth", hint="The depth of the saved volume in pixels")
             self.curvature = Param(value=0.8, name="curvature", hint="The curvature of fibers in 3D")
             self.branchingProbability = Param(value=0.1, name="branching probability", hint="The probability of fibers branching")
-            self.meanDirection = Param(value=[0.0, 0.0, 1.0], name="mean direction", hint="The average fiber direction as a 3D vector")
+            self.meanDirection = Param(
+                value=[0.0, 0.0, 1.0],
+                name="mean direction",
+                hint="Preferred 3D fiber axis as [x, y, z] (auto-normalized; negative values allowed; e.g. [1, 0, 0]=X, [0, 1, 0]=Y, [0, 0, 1]=Z)",
+            )
             self.blurRadius = Optional(value=5.0, name="blur radius", hint="Check to enable Gaussian blurring; value is the radius of the blur in pixels", use=False)
             self.noiseMean = Optional(value=10.0, name="noise mean", hint="Check to add Poisson noise; value is the Poisson mean on a scale of 0 (black) to 255 (white)", use=False)
             self.distanceFalloff = Optional(value=64.0, name="distance falloff", hint="Check to apply a distance filter; value controls the sharpness of the intensity falloff", use=False)
@@ -239,7 +243,9 @@ class FiberImage3D(FiberImage):
             self.imageDepth.set_hint("The depth of the saved volume in pixels")
             self.curvature.set_hint("The curvature of fibers in 3D")
             self.branchingProbability.set_hint("The probability of fibers branching")
-            self.meanDirection.set_hint("The average fiber direction as a 3D vector")
+            self.meanDirection.set_hint(
+                "Preferred 3D fiber axis as [x, y, z] (auto-normalized; negative values allowed; e.g. [1, 0, 0]=X, [0, 1, 0]=Y, [0, 0, 1]=Z)"
+            )
             self.blurRadius.set_hint("Check to enable Gaussian blurring; value is the radius of the blur in pixels")
             self.noiseMean.set_hint("Check to add Poisson noise; value is the Poisson mean on a scale of 0 (black) to 255 (white)")
             self.distanceFalloff.set_hint("Check to apply a distance filter; value controls the sharpness of the intensity falloff")

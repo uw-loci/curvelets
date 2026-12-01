@@ -513,6 +513,7 @@ class MainWindow(SessionStateMixin, GenerationWorkflowMixin, ParameterWorkflowMi
 
         self.mean_direction_label.setVisible(self.is_3d_mode)
         self.mean_direction_field.setVisible(self.is_3d_mode)
+        self.mean_direction_info_button.setVisible(self.is_3d_mode)
         self.alignment3D_label.setVisible(self.is_3d_mode)
         self.alignment3D_field.setVisible(self.is_3d_mode)
         self.min_angle_change_label.setVisible(self.is_3d_mode)

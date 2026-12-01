@@ -28,6 +28,24 @@ class Params3DValidationTest(unittest.TestCase):
             params.meanDirection.value = vec
             params.verify()
 
+    def test_mean_direction_parse_accepts_flexible_vector_formats(self):
+        params = self._load_default_3d()
+        cases = {
+            "[1, 0, 0]": [1.0, 0.0, 0.0],
+            " [1, -0.5, 0.25] ": [1.0, -0.5, 0.25],
+            "(0, 1, 0)": [0.0, 1.0, 0.0],
+            "1, 0, 0": [1.0, 0.0, 0.0],
+            "[0 0 1]": [0.0, 0.0, 1.0],
+        }
+        for raw, expected in cases.items():
+            params.meanDirection.parse(raw, float)
+            self.assertEqual(params.meanDirection.get_value(), expected)
+            params.verify()
+
+        for invalid in ("", "   ", "[]", "()", "1, , 0"):
+            with self.assertRaises(ValueError):
+                params.meanDirection.parse(invalid, float)
+
     def test_mean_direction_rejects_zero_or_wrong_length(self):
         params = self._load_default_3d()
         for bad in ([0.0, 0.0, 0.0], [1.0, 0.0], [1.0, 0.0, 0.0, 1.0]):

@@ -38,8 +38,21 @@ For each 3D sample in a batch:
 ## 3. Key 3D Volume & Batch Parameters
 
 - **`Number of images` (`nImages`)**: Number of independent **3D volumes (Z-stacks)** to generate in a batch (e.g., `1` generates one complete 3D Z-stack; `5` generates five independent 3D Z-stacks).
-- **`Image depth` (`imageDepth`, Create Structure tab)**: Number of **Z slices** in each 3D volume. Output array shape is `(Z, Y, X) = (imageDepth, imageHeight, imageWidth)` (default `256` in `config/defaults/3d.json`; smaller values like `32`, `64`, or `128` render much faster). If `downSample` is enabled with factor $f$, exported Z-slices scale to $\text{round}(\text{imageDepth} \times f)$.
-- **`alignment3D` & `meanDirection`**: `meanDirection` accepts any non-zero 3D vector (including negative components, e.g. `[-1, 0, 0.5]`); `alignment3D ∈ [0, 1]` maps directly to the 3D nematic order parameter $S$ (`0` = isotropic, `1` = parallel).
+- **`Image width` / `Image height` / `Image depth` (`Create Structure → Outputs → Image Dimensions`)**: Controls the **actual 3D voxel dimensions** used across generation, preview, and export — `(Z, Y, X) = (imageDepth, imageHeight, imageWidth)` (default `256 × 256 × 256` in `config/defaults/3d.json`; smaller sizes like `32`, `64`, or `128` render much faster). If `downSample` is enabled with factor $f$, exported dimensions scale to $\text{round}(\text{dim} \times f)$.
+  - *Note*: The `Voxel size Z/Y/X (µm)` and `Volume Z/Y/X (µm)` / `Shape Z/Y/X (px)` fields under `Create Structure → Advanced` control physical voxel spacing and the optical PSF kernel only — they do not change the fiber volume's voxel count.
+- **`Mean direction [x, y, z]` & `Alignment 3D` (`Create Structure → Structure`)**:
+  - `Mean direction` accepts any non-zero 3D vector in `[x, y, z]`, `(x, y, z)`, or plain `x, y, z` format (automatically normalized; negative values allowed; `[x, y, z]` and `[-x, -y, -z]` are equivalent because fibers are axial):
+
+| Entry | Preferred Fiber Axis |
+| --- | --- |
+| `[1, 0, 0]` or `1, 0, 0` | Along **X** (horizontal, across width) |
+| `[0, 1, 0]` or `0, 1, 0` | Along **Y** (vertical, across height) |
+| `[0, 0, 1]` or `0, 0, 1` | Along **Z** (perpendicular to slices, through depth) |
+| `[1, 1, 0]` | 45° diagonal in the **XY** plane |
+| `[1, 0, 1]` | 45° tilted through **XZ** |
+| `[1, -1, 0.5]` | Arbitrary 3D direction (auto-normalized) |
+
+  - `Alignment 3D` (`[0, 1]`) maps directly to the 3D nematic order parameter $S$ (`0.0` = isotropic/random, `1.0` = strictly parallel to `Mean direction`).
 - **`branchingProbability`**: Probability in `[0, 1]` that each newly generated fiber branches off an interior point of an existing fiber.
 
 ---

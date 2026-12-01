@@ -56,13 +56,22 @@ class Param:
         :param parser: A function that converts the string into the desired type.
         :raises ValueError: If parsing fails or the input is empty.
         """
-        if not string.strip():
+        text = string.strip()
+        if not text:
             raise ValueError(f"Value of \"{self.get_name()}\" must be non-empty")
         try:
-            if string.startswith("[") and string.endswith("]"):
-                self.value = [parser(x.strip()) for x in string[1:-1].split(",")]
+            if (text.startswith("[") and text.endswith("]")) or (
+                text.startswith("(") and text.endswith(")")
+            ):
+                inner = text[1:-1].strip()
+                if not inner:
+                    raise ValueError("empty vector")
+                parts = inner.split(",") if "," in inner else inner.split()
+                self.value = [parser(x.strip()) for x in parts]
+            elif "," in text:
+                self.value = [parser(x.strip()) for x in text.split(",")]
             else:
-                self.value = parser(string)
+                self.value = parser(text)
         except Exception as e:
             raise ValueError(f"Unable to parse value \"{string}\" for parameter \"{self.get_name()}\": {e}")
 

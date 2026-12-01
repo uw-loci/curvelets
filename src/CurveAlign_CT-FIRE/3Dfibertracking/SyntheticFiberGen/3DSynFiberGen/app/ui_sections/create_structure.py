@@ -157,6 +157,13 @@ def build_structure_tab(window, structure_tab):
 
     window.alignment3D_label = QLabel("Alignment 3D:")
     window.alignment3D_field = QLineEdit(values_frame)
+    alignment3d_tip = (
+        "3D nematic alignment order S in [0, 1]:\n"
+        "• 0.0 = isotropic (random 3D orientations)\n"
+        "• 1.0 = strictly parallel to Mean direction"
+    )
+    window.alignment3D_label.setToolTip(alignment3d_tip)
+    window.alignment3D_field.setToolTip(alignment3d_tip)
     values_layout.addWidget(window.alignment3D_label, 3, 0)
     values_layout.addWidget(window.alignment3D_field, 3, 1)
 
@@ -165,10 +172,26 @@ def build_structure_tab(window, structure_tab):
     values_layout.addWidget(window.mean_angle_label, 4, 0)
     values_layout.addWidget(window.mean_angle_field, 4, 1)
 
-    window.mean_direction_label = QLabel("Mean direction:")
+    mean_dir_tip = (
+        "Preferred 3D fiber orientation axis as [x, y, z] (brackets optional; "
+        "automatically normalized; negative values allowed; opposite vectors are equivalent).\n"
+        "Examples:\n"
+        "• [1, 0, 0] — along X (width)\n"
+        "• [0, 1, 0] — along Y (height)\n"
+        "• [0, 0, 1] — along Z (through slices)\n"
+        "• [1, 1, 0] — 45° diagonal in XY plane\n"
+        "• [1, 0, 1] — 45° tilted through XZ\n"
+        "Tightness around this axis is controlled by Alignment 3D (0 = random, 1 = parallel)."
+    )
+    window.mean_direction_label = QLabel("Mean direction [x, y, z]:")
+    window.mean_direction_label.setToolTip(mean_dir_tip)
     window.mean_direction_field = QLineEdit(values_frame)
+    window.mean_direction_field.setPlaceholderText("e.g. [0, 0, 1] or 1, 0, 0")
+    window.mean_direction_field.setToolTip(mean_dir_tip)
+    window.mean_direction_info_button = window.create_info_button(mean_dir_tip)
     values_layout.addWidget(window.mean_direction_label, 4, 0)
     values_layout.addWidget(window.mean_direction_field, 4, 1)
+    values_layout.addWidget(window.mean_direction_info_button, 4, 2)
 
     window.min_angle_change_label = QLabel("Min angle change (degrees):")
     window.min_angle_change_field = QLineEdit(values_frame)
