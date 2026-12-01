@@ -18,27 +18,6 @@ def build_outputs_tab(window, outputs_tab):
     outputs_layout = QVBoxLayout(outputs_tab)
     outputs_tab.setLayout(outputs_layout)
 
-    image_config_frame = QGroupBox("Image Dimensions", outputs_tab)
-    image_config_layout = QGridLayout(image_config_frame)
-    outputs_layout.addWidget(image_config_frame)
-
-    image_config_layout.addWidget(QLabel("Image width:"), 0, 0)
-    window.image_width_field = QLineEdit(image_config_frame)
-    image_config_layout.addWidget(window.image_width_field, 0, 1)
-
-    image_config_layout.addWidget(QLabel("Image height:"), 1, 0)
-    window.image_height_field = QLineEdit(image_config_frame)
-    image_config_layout.addWidget(window.image_height_field, 1, 1)
-
-    window.image_depth_label = QLabel("Image depth:")
-    window.image_depth_field = QLineEdit(image_config_frame)
-    image_config_layout.addWidget(window.image_depth_label, 2, 0)
-    image_config_layout.addWidget(window.image_depth_field, 2, 1)
-
-    image_config_layout.addWidget(QLabel("Image buffer:"), 3, 0)
-    window.image_buffer_field = QLineEdit(image_config_frame)
-    image_config_layout.addWidget(window.image_buffer_field, 3, 1)
-
     output_products_frame = QGroupBox("Derived Outputs", outputs_tab)
     render_grid = QGridLayout(output_products_frame)
     outputs_layout.addWidget(output_products_frame)
@@ -125,6 +104,27 @@ def build_distributions_tab(window, distributions_tab):
 def build_structure_tab(window, structure_tab):
     fiber_layout = QVBoxLayout(structure_tab)
     structure_tab.setLayout(fiber_layout)
+
+    image_config_frame = QGroupBox("Image Dimensions", structure_tab)
+    image_config_layout = QGridLayout(image_config_frame)
+    fiber_layout.addWidget(image_config_frame)
+
+    image_config_layout.addWidget(QLabel("Image width:"), 0, 0)
+    window.image_width_field = QLineEdit(image_config_frame)
+    image_config_layout.addWidget(window.image_width_field, 0, 1)
+
+    image_config_layout.addWidget(QLabel("Image height:"), 1, 0)
+    window.image_height_field = QLineEdit(image_config_frame)
+    image_config_layout.addWidget(window.image_height_field, 1, 1)
+
+    window.image_depth_label = QLabel("Image depth:")
+    window.image_depth_field = QLineEdit(image_config_frame)
+    image_config_layout.addWidget(window.image_depth_label, 2, 0)
+    image_config_layout.addWidget(window.image_depth_field, 2, 1)
+
+    image_config_layout.addWidget(QLabel("Image buffer:"), 3, 0)
+    window.image_buffer_field = QLineEdit(image_config_frame)
+    image_config_layout.addWidget(window.image_buffer_field, 3, 1)
 
     values_frame = QGroupBox("Values", structure_tab)
     values_layout = QGridLayout(values_frame)
