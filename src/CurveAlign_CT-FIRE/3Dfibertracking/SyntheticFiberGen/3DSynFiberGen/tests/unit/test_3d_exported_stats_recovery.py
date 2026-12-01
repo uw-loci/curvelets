@@ -138,21 +138,21 @@ class Exported3DStatsRecoveryTest(unittest.TestCase):
         self.assertEqual(len(cl_payload["fibers"]), 120)
         self.assertEqual(int(net_df["num_fibers"].iloc[0]), 120)
 
-        # 2. Recover chord directions, lengths, straightness from centerlines.json alone
-        chords, lengths, straights = [], [], []
+        # 2. Recover fiber-level end-to-end directions, lengths, and straightness from centerlines.json alone
+        fiber_vectors, lengths, straights = [], [], []
         for pts in polylines:
             diffs = np.diff(pts, axis=0)
             total_len = float(np.linalg.norm(diffs, axis=1).sum())
-            chord = pts[-1] - pts[0]
-            chord_len = float(np.linalg.norm(chord))
-            chords.append(chord)
+            end_to_end = pts[-1] - pts[0]
+            end_to_end_len = float(np.linalg.norm(end_to_end))
+            fiber_vectors.append(end_to_end)
             lengths.append(total_len)
-            straights.append(chord_len / total_len)
+            straights.append(end_to_end_len / total_len)
 
-        s_chord, dir_chord = compute_nematic_order_and_director(np.asarray(chords))
-        angle_err_deg = math.degrees(math.acos(min(1.0, abs(float(np.dot(dir_chord, target_dir))))))
+        s_fiber, dir_fiber = compute_nematic_order_and_director(np.asarray(fiber_vectors))
+        angle_err_deg = math.degrees(math.acos(min(1.0, abs(float(np.dot(dir_fiber, target_dir))))))
         self.assertLess(angle_err_deg, 6.0)
-        self.assertAlmostEqual(s_chord, 0.80, delta=0.10)
+        self.assertAlmostEqual(s_fiber, 0.80, delta=0.10)
 
         # 3. Verify segment-level tensor from fiber_segments.csv matches network_metrics.csv
         seg_vecs = (
@@ -161,8 +161,8 @@ class Exported3DStatsRecoveryTest(unittest.TestCase):
         )
         s_seg, _ = compute_nematic_order_and_director(seg_vecs)
         self.assertAlmostEqual(s_seg, float(net_df["mean_alignment"].iloc[0]), places=4)
-        # Because fibers are curved (straightness ~0.89), segment-level S is lower than chord-level S
-        self.assertLess(s_seg, s_chord)
+        # Because fibers are curved (straightness ~0.89), segment-level S is lower than fiber-level S
+        self.assertLess(s_seg, s_fiber)
 
         # 4. Length, straightness, width, and branching recovery
         self.assertAlmostEqual(float(np.mean(lengths)), 36.0, delta=3.0)
