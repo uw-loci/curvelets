@@ -19,6 +19,7 @@ Minor sub-items from the `3DSynFiberGen` 3D audit intentionally left untouched o
 - [ ] **`G2` (partial) — Anisotropic voxel `scale=(dz, dy, dx)` in Napari 3D layers**: Physical spacing is applied to all 3D physical metrics and written to OME-TIFF (`PhysicalSizeX/Y/Z`), while Napari viewer layers (`app/preview/napari_bridge.py`) currently display in isotropic voxel coordinates.
 - [ ] **`F4` (partial) — Dedicated async `RenderWorker3D` for post-processing/PSF tweaks**: Initial 3D volume rasterization now pre-renders in `GenerationWorker` and is cached, and vectorial PSF runs in ~0.23 s, so post-processing edits currently run synchronously on the cached volume.
 - [ ] **Live GUI verification in `PyQt6` + `napari` environment**: Launch the app and run the 3 GUI tests skipped in headless CLI Python (`tests/unit/test_distribution_dialog.py`, `tests/unit/test_embedded_preview.py`, and `test_update_fiber_params_from_ui_syncs_psf_fields` in `tests/unit/test_3d_postprocess_psf.py`) to visually verify the 3D Napari viewer, camera preservation, and `'Joint Points'` layer.
+- [ ] **Implement session restore loading (`metadata/session_params.json`)**: Update `Session → Parameters: Open...` (`app/controllers/params.py:load_pressed`) so selecting an exported `metadata/session_params.json` restores `current_mode` (2D/3D), `params_2d` & `params_3d`, preview/overlay/joints UI toggles, and export detail (and auto-detects 2D vs. 3D when opening flat `2d.json`/`3d.json` parameter files).
 
 ---
 
