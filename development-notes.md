@@ -35,6 +35,13 @@ Minor sub-items from the `3DSynFiberGen` 3D audit intentionally left untouched o
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
 
+### 2026-12-01 — `691abc5` 3dsynfibergen(tests): verify recovering 3D generation stats from exported data files
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Add an automated verification test checking whether exported 3D fiber data files (`geometry/centerlines.json`, `geometry/fiber_segments.csv`, `metrics/*.csv`) accurately recover input statistical generator settings (orientation, alignment, length, straightness, width, intensity, branching) and documenting expected chord-vs-segment and blur/overlap differences.
+- **Summary**: Added `src/CurveAlign_CT-FIRE/3Dfibertracking/SyntheticFiberGen/3DSynFiberGen/tests/unit/test_3d_exported_stats_recovery.py` verifying independent 3×3 orientation-tensor recovery from saved files and testing blur vs. geometric metric separation.
+- **Verification**: `python -m unittest tests/unit/test_3d_exported_stats_recovery.py -v` — 2/2 passed in 2.95s.
+- **Follow-up**: None.
+
 ### 2026-12-01 — `e354cdc` docs(3dsynfibergen): add Conda environment.yml and Python environment setup guide
 - **Branch**: `3Dfiber_validation`
 - **Issue / Task**: Add an environment setup guide and Conda spec for creating the 3D fiber generator GUI/CLI Python environment.
