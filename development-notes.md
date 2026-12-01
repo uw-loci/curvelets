@@ -35,6 +35,13 @@ Minor sub-items from the `3DSynFiberGen` 3D audit intentionally left untouched o
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
 
+### 2026-12-01 — `38a2ba6` docs(3dsynfibergen): use fiber-level end-to-end terminology instead of chord
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Replace geometry jargon ("chord") with clearer fiber-analysis terminology ("fiber-level" / "end-to-end fiber vector") in the 3D guide and recovery test.
+- **Summary**: Updated `docs/3d_generation_guide.md` and `tests/unit/test_3d_exported_stats_recovery.py` to refer to fiber-level end-to-end vectors (`fiber_vectors`, `s_fiber`, `dir_fiber`).
+- **Verification**: `python -m unittest tests/unit/test_3d_exported_stats_recovery.py -v` — 2/2 passed.
+- **Follow-up**: None.
+
 ### 2026-12-01 — `691abc5` 3dsynfibergen(tests): verify recovering 3D generation stats from exported data files
 - **Branch**: `3Dfiber_validation`
 - **Issue / Task**: Add an automated verification test checking whether exported 3D fiber data files (`geometry/centerlines.json`, `geometry/fiber_segments.csv`, `metrics/*.csv`) accurately recover input statistical generator settings (orientation, alignment, length, straightness, width, intensity, branching) and documenting expected chord-vs-segment and blur/overlap differences.
