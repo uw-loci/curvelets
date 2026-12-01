@@ -35,6 +35,13 @@ Minor sub-items from the `3DSynFiberGen` 3D audit intentionally left untouched o
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
 
+### 2026-12-01 — `fb5f037` docs(3dsynfibergen): add 3D fiber generation algorithm and usage guide
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Document the 3D fiber generation algorithm, 2D vs. 3D comparison, Z-slice/batch parameters, running instructions, and exported result review workflow.
+- **Summary**: Added `src/CurveAlign_CT-FIRE/3Dfibertracking/SyntheticFiberGen/3DSynFiberGen/docs/3d_generation_guide.md` and updated `README.MD` with quick-start commands and a link to the guide.
+- **Verification**: Markdown reviewed and links verified against current repository paths.
+- **Follow-up**: None.
+
 ### 2026-11-20 — `9d80c7a` 3dsynfibergen(ui): cache 3D volumes, pre-render in worker, preserve camera, add 3D joints layer
 - **Branch**: `3Dfiber_validation`
 - **Issue / Task**: Phase 6 (F4, G1–G8) — 3D rasterization blocked the Qt UI thread and bypassed cache when `abort_check` was passed, switching 3D view modes triggered double redraws and reset the camera, 3D overlays used wrong scaling (`(display-1)/(source-1)`) and thin lines without additive blending, 3D joints had no visualization layer, 3D mode cleared `joint_points_field`, mode toggling discarded unsaved edits, and post-processing numeric fields did not trigger redraws.
