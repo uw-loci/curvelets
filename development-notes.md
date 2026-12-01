@@ -35,6 +35,13 @@ Minor sub-items from the `3DSynFiberGen` 3D audit intentionally left untouched o
 > - **Follow-up**: <optional remaining items, or "None">
 > ```
 
+### 2026-12-01 — `e354cdc` docs(3dsynfibergen): add Conda environment.yml and Python environment setup guide
+- **Branch**: `3Dfiber_validation`
+- **Issue / Task**: Add an environment setup guide and Conda spec for creating the 3D fiber generator GUI/CLI Python environment.
+- **Summary**: Created `src/CurveAlign_CT-FIRE/3Dfibertracking/SyntheticFiberGen/3DSynFiberGen/environment.yml` (`synfibergen3d`, Python 3.11, editable install with `[gui]`) and added Conda, `venv`, optional extras, coexistence with MSYS2 `.venv`, and verification instructions to `README.MD` and `docs/3d_generation_guide.md`.
+- **Verification**: Verified YAML syntax and commands against `pyproject.toml` extras (`gui`, `realism`, `dev`).
+- **Follow-up**: None.
+
 ### 2026-12-01 — `aa521df` 3dsynfibergen(ui): add 3D meanDirection tips, info button, flexible vector parsing, and docs
 - **Branch**: `3Dfiber_validation`
 - **Issue / Task**: Improve UX and guidance for defining 3D `Mean direction` under `Create Structure → Structure` and eliminate bracket/whitespace parse failures.
